@@ -347,32 +347,19 @@
     </symbol>
   </svg>
   <!-- brand-sprite:end -->
-  <!-- ============ 顶部：标题栏（菜单 + 标题 + 窗口按钮）｜标签与工具行 ============ -->
+  <!-- ============ 顶部：单行融合顶栏（主菜单触发 + 标签页 + 高频工具 + 窗口按钮） ============ -->
   <header class="appbar">
-    <div class="titlebar" data-tauri-drag-region>
-      <div class="brand" title="EZNotepad">
+    <div class="tabbar fused-bar" data-tauri-drag-region>
+      <button type="button" class="brand-btn" id="btnMainMenu" title="主菜单" data-i18n-title="主菜单" aria-haspopup="menu" aria-expanded="false">
         <span class="brand-mark"><svg class="ico" aria-hidden="true"><use href="#i-brand" /></svg></span>
-      </div>
-      <nav class="menubar" id="menubar" aria-label="主菜单" data-i18n-aria="主菜单"></nav>
-      <div class="titlebar-fill" data-tauri-drag-region></div>
-      <div class="win-title" id="winTitle" data-tauri-drag-region></div>
-      <div class="win-ctrl">
-        <button class="wc" id="wcMin" title="最小化" data-i18n-title="最小化" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-minus" /></svg></button>
-        <button class="wc" id="wcMax" title="最大化" data-i18n-title="最大化" tabindex="-1"><svg class="ico" id="wcMaxIcon" aria-hidden="true"><use href="#i-square" /></svg></button>
-        <button class="wc danger" id="wcClose" title="关闭" data-i18n-title="关闭" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-x" /></svg></button>
-      </div>
-    </div>
-    <div class="tabbar">
+        <svg class="ico caret" aria-hidden="true"><use href="#i-chevron-down" /></svg>
+      </button>
       <div class="tabs" id="tabs"></div>
       <button class="tab-add" id="tabAdd" title="新建标签 (Ctrl+T)" data-i18n-title="新建标签 (Ctrl+T)"><svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg></button>
-      <!-- 标签条溢出时才出现（syncTabOverflow）：隐藏滚动条之后，这是唯一能
-           「看见全部标签」的入口。点开的是一份可滚动的清单，不是又一条标签条 -->
       <button class="tab-add tab-more hidden" id="tabMore" title="全部标签" data-i18n-title="全部标签"><svg class="ico" aria-hidden="true"><use href="#i-chevron-down" /></svg></button>
       <div class="tabbar-fill" data-tauri-drag-region></div>
+      <div class="win-title hidden" id="winTitle"></div>
 
-      <!-- 工具行只留高频动作（撤销/重做/查找/保存），其余（新建/打开/单栏双栏/大纲/
-           格式化/对比/主题）都在菜单里有，且带勾选状态 —— 宁可省行宽，也不重复摆放。
-           撤销 / 重做常年变灰没人会注意，但真用得上时找不到入口就只能靠记快捷键 -->
       <div class="toolbar" id="toolbar">
         <div class="dropdown" id="modeDropdown">
           <button class="tb" id="btnMode">
@@ -390,11 +377,45 @@
         <button class="tb icon-only" id="btnFind" title="查找替换 (Ctrl+F)" data-i18n-title="查找替换 (Ctrl+F)"><svg class="ico" aria-hidden="true"><use href="#i-search" /></svg></button>
         <button class="tb" id="btnSave" title="保存 (Ctrl+S)" data-i18n-title="保存 (Ctrl+S)"><svg class="ico" aria-hidden="true"><use href="#i-save" /></svg><span data-i18n="保存">保存</span></button>
       </div>
+      <div class="win-ctrl">
+        <button class="wc" id="wcMin" title="最小化" data-i18n-title="最小化" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-minus" /></svg></button>
+        <button class="wc" id="wcMax" title="最大化" data-i18n-title="最大化" tabindex="-1"><svg class="ico" id="wcMaxIcon" aria-hidden="true"><use href="#i-square" /></svg></button>
+        <button class="wc danger" id="wcClose" title="关闭" data-i18n-title="关闭" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-x" /></svg></button>
+      </div>
     </div>
+    <nav class="menubar menubar-rail" id="menubar" aria-label="主菜单" data-i18n-aria="主菜单" hidden></nav>
   </header>
 
-  <!-- ============ 主区域：大纲 | 编辑 | 预览 ============ -->
+  <!-- ============ 主区域：导轨 | 大纲 | 编辑 | 预览 ============ -->
   <main class="workspace" id="workspace">
+    <nav class="activity-rail" id="activityRail" aria-label="工具栏">
+      <button type="button" class="rail-btn active" data-rail="outline" title="大纲" data-i18n-title="大纲">
+        <svg class="ico" aria-hidden="true"><use href="#i-list-tree" /></svg>
+      </button>
+      <button type="button" class="rail-btn" data-rail="files" title="文件" data-i18n-title="文件">
+        <svg class="ico" aria-hidden="true"><use href="#i-folder" /></svg>
+      </button>
+      <button type="button" class="rail-btn" data-rail="find" title="查找替换 (Ctrl+F)" data-i18n-title="查找替换 (Ctrl+F)">
+        <svg class="ico" aria-hidden="true"><use href="#i-search" /></svg>
+      </button>
+      <div class="rail-sep"></div>
+      <button type="button" class="rail-btn" data-rail="quickNote" title="速记" data-i18n-title="速记">
+        <svg class="ico" aria-hidden="true"><use href="#i-notebook-pen" /></svg>
+      </button>
+      <button type="button" class="rail-btn" data-rail="compare" title="文本对比…" data-i18n-title="文本对比…">
+        <svg class="ico" aria-hidden="true"><use href="#i-file-diff" /></svg>
+      </button>
+      <button type="button" class="rail-btn" data-rail="terminal" title="终端" data-i18n-title="终端">
+        <svg class="ico" aria-hidden="true"><use href="#i-terminal" /></svg>
+      </button>
+      <div class="rail-spacer"></div>
+      <button type="button" class="rail-btn" data-rail="theme" title="主题：浅色 / 深色">
+        <svg class="ico rail-theme-ico" aria-hidden="true"><use href="#i-moon" /></svg>
+      </button>
+      <button type="button" class="rail-btn" data-rail="settings" title="设置" data-i18n-title="设置">
+        <svg class="ico" aria-hidden="true"><use href="#i-settings" /></svg>
+      </button>
+    </nav>
     <aside class="outline" id="outlinePane">
       <div class="side-head">
         <div class="side-tabs">

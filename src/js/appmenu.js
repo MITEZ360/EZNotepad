@@ -15,10 +15,7 @@ const CHECK = iconHTML('check', 'check');
  *   action：顶级项不带下拉，点一下直接执行（「设置」就是这种）
  * @param {(id:string)=>void} opt.run 执行命令
  */
-export function createAppMenu({ bar, menus, run }) {
-  /* 菜单结构由调用方按需重建（语言一换，所有 label 都变），
-     这里只保留「当前这一份」，切语言时用 update() 换标签，
-     而不是重建整个菜单 —— 重建会给 document 叠加一套重复的事件监听。 */
+export function createAppMenu({ bar, menus, run, trigger }) {
   let cur = menus;
   const panel = document.createElement('div');
   panel.className = 'appmenu';
@@ -30,24 +27,74 @@ export function createAppMenu({ bar, menus, run }) {
   let openIndex = -1;
   let rows = [];      // 与 items 等长，分隔符位置为 null
   let hotIndex = -1;
+  let railOpen = !trigger;
+
+  function showRail() {
+    if (!trigger) return;
+    railOpen = true;
+    bar.hidden = false;
+    const r = trigger.getBoundingClientRect();
+    bar.style.left = Math.round(r.left) + 'px';
+    bar.style.top = Math.round(r.bottom + 6) + 'px';
+    trigger.classList.add('open');
+    trigger.setAttribute('aria-expanded', 'true');
+  }
+
+  function hideRail() {
+    if (!trigger) return;
+    railOpen = false;
+    bar.hidden = true;
+    trigger.classList.remove('open');
+    trigger.setAttribute('aria-expanded', 'false');
+  }
+
+  if (trigger) {
+    trigger.addEventListener('mousedown', (e) => e.preventDefault());
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (railOpen) close();
+      else {
+        showRail();
+        const first = cur.findIndex((m) => typeof m.action !== 'function');
+        if (first >= 0) open(first);
+      }
+    });
+  }
+
+  function setTopLabel(b, m) {
+    if (!m) { b.textContent = ''; return; }
+    if (!trigger) { b.textContent = m.label; return; }
+    const isAct = typeof m.action === 'function';
+    const ico = m.icon ? `<span class="am-rail-ico">${iconHTML(m.icon)}</span>` : '';
+    const chev = !isAct ? `<span class="am-rail-chev">${iconHTML('chevron-right')}</span>` : '';
+    b.innerHTML = `${ico}<span class="am-rail-txt"></span>${chev}`;
+    b.querySelector('.am-rail-txt').textContent = m.label;
+  }
 
   cur.forEach((m, i) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'am-btn';
-    b.textContent = m.label;
-    // 顶级项也可以是「动作」而不是下拉：点一下直接开面板，不弹空菜单。
-    // 鼠标横向滑过时只把别的菜单收掉，别给它弹一个没有内容的框。
+    setTopLabel(b, m);
     const isAction = typeof m.action === 'function';
-    // 阻止默认行为以保住编辑区焦点（否则「粘贴」「撤销」会找不到目标）
     b.addEventListener('mousedown', (e) => e.preventDefault());
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       if (isAction) { close(); m.action(); return; }
+      if (trigger) { showRail(); open(i); return; }
       if (openIndex === i) close();
       else open(i);
     });
     b.addEventListener('mouseenter', () => {
+      if (trigger) {
+        if (!railOpen || openIndex === i) return;
+        if (isAction) {
+          openIndex = -1;
+          panel.hidden = true;
+          buttons.forEach((x) => x.classList.remove('open'));
+        } else open(i);
+        return;
+      }
       if (openIndex < 0 || openIndex === i) return;
       if (isAction) close();
       else open(i);
@@ -162,19 +209,26 @@ export function createAppMenu({ bar, menus, run }) {
   }
 
   function place(i) {
-    const r = buttons[i].getBoundingClientRect();
     const w = panel.offsetWidth;
     const h = panel.offsetHeight;
-    let x = r.left;
-    let y = r.bottom + 4;
+    let x, y;
+    if (trigger) {
+      const br = bar.getBoundingClientRect();
+      x = br.right + 6;
+      y = br.top;
+    } else {
+      const r = buttons[i].getBoundingClientRect();
+      x = r.left;
+      y = r.bottom + 4;
+      if (y + h > window.innerHeight - 8) y = Math.max(8, r.top - h - 4);
+    }
     if (x + w > window.innerWidth - 8) x = Math.max(8, window.innerWidth - 8 - w);
-    if (y + h > window.innerHeight - 8) y = Math.max(8, r.top - h - 4);
+    if (y + h > window.innerHeight - 8) y = Math.max(8, window.innerHeight - 8 - h);
     panel.style.left = Math.round(x) + 'px';
     panel.style.top = Math.round(y) + 'px';
   }
 
   function open(i) {
-    // 动作型顶级项没有面板，别 render 出一个空框
     if (typeof cur[i].action === 'function') return;
     openIndex = i;
     buttons.forEach((b, n) => b.classList.toggle('open', n === i));
@@ -190,6 +244,7 @@ export function createAppMenu({ bar, menus, run }) {
     panel.hidden = true;
     panel.innerHTML = '';
     buttons.forEach((b) => b.classList.remove('open'));
+    hideRail();
   }
 
   function hot(i) {
@@ -217,13 +272,13 @@ export function createAppMenu({ bar, menus, run }) {
   }
 
   document.addEventListener('mousedown', (e) => {
-    if (openIndex < 0) return;
-    if (panel.contains(e.target) || bar.contains(e.target)) return;
+    if (openIndex < 0 && !railOpen) return;
+    if (panel.contains(e.target) || bar.contains(e.target) || (trigger && trigger.contains(e.target))) return;
     close();
   }, true);
 
   window.addEventListener('blur', close);
-  window.addEventListener('resize', () => { if (openIndex >= 0) close(); });
+  window.addEventListener('resize', () => { if (openIndex >= 0 || (trigger && railOpen)) close(); });
 
   document.addEventListener('keydown', (e) => {
     if (openIndex < 0) return;
@@ -243,7 +298,7 @@ export function createAppMenu({ bar, menus, run }) {
   function update(next) {
     cur = next;
     buttons.forEach((b, i) => {
-      b.textContent = next[i] ? next[i].label : '';
+      setTopLabel(b, next[i]);
       b.hidden = !next[i];
     });
   }

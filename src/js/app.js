@@ -137,6 +137,8 @@ function applyTheme() {
   }
   /* 终端的配色是实例属性（xterm 不会自己读 CSS 变量），换主题时单独刷一遍 */
   refreshTermTheme();
+  const tUse = document.querySelector('#activityRail .rail-theme-ico use');
+  if (tUse) tUse.setAttribute('href', dark ? '#i-sun' : '#i-moon');
 }
 
 /* ---------------- WYSIWYG ---------------- */
@@ -1295,6 +1297,7 @@ function updateOutline() {
   const show = settings.outlineVisible;
   el.outlinePane.classList.toggle('hidden', !show);
   el.outlineSplitter.classList.toggle('hidden', !show);
+  syncActivityRail();
   if (!show) return;
   /* 换文档 = 换一份数据：先归零滚动位置、窗口游标与签名，再重铺。
      少了这一步，renderOutlineWindow 会拿上一份文档的 scrollTop（几万像素）
@@ -1676,6 +1679,16 @@ function revealSidebar(which = 'files') {
   setSide(which);
 }
 
+function syncActivityRail() {
+  const rail = $('activityRail');
+  if (!rail) return;
+  const vis = !!settings.outlineVisible;
+  const side = settings.side === 'files' ? 'files' : 'outline';
+  rail.querySelector('[data-rail="outline"]')?.classList.toggle('active', vis && side === 'outline');
+  rail.querySelector('[data-rail="files"]')?.classList.toggle('active', vis && side === 'files');
+  rail.querySelector('[data-rail="terminal"]')?.classList.toggle('active', !!termVisible());
+}
+
 function setSide(side) {
   const s = side === 'files' ? 'files' : 'outline';
   settings.side = s;
@@ -1683,9 +1696,8 @@ function setSide(side) {
   el.sideTabs.forEach((b) => b.classList.toggle('active', b.dataset.side === s));
   el.sideOutline.classList.toggle('hidden', s === 'files');
   el.sideFiles.classList.toggle('hidden', s !== 'files');
-  /* 侧栏头那两颗只属于文件页的按钮（添加文件夹 / 定位）靠这个属性显隐 ——
-     大纲页留着它们，就是两个点了没反应的按钮 */
   el.outlinePane.dataset.side = s;
+  syncActivityRail();
 }
 
 /**
@@ -1856,8 +1868,36 @@ function setupSidebar() {
   el.sideRefresh.onclick = refreshFromDisk;
   el.sideAdd.onclick = addFolder;
   bindTagClicks();
-  /* 设置入口只在两处：顶部菜单栏的「设置」和 Ctrl+,（同一个 showSettings）。
-     侧栏那个齿轮去掉了——它紧挨「大纲/文件」，看着像「这一栏的设置」。 */
+  const rail = $('activityRail');
+  if (rail) {
+    rail.addEventListener('click', (e) => {
+      const btn = e.target.closest('.rail-btn');
+      if (!btn) return;
+      const act = btn.dataset.rail;
+      if (act === 'outline') {
+        if (settings.outlineVisible && settings.side !== 'files') commands.toggleOutline();
+        else revealSidebar('outline');
+      } else if (act === 'files') {
+        if (settings.outlineVisible && settings.side === 'files') commands.toggleOutline();
+        else revealSidebar('files');
+      } else if (act === 'find') {
+        commands.find();
+      } else if (act === 'quickNote') {
+        commands.quickNote();
+      } else if (act === 'compare') {
+        commands.textCompare();
+      } else if (act === 'terminal') {
+        commands.toggleTerm();
+        syncActivityRail();
+      } else if (act === 'theme') {
+        const isDark = document.body.dataset.theme === 'dark';
+        if (isDark) commands.themeLight(); else commands.themeDark();
+      } else if (act === 'settings') {
+        showSettings();
+      }
+    });
+    syncActivityRail();
+  }
 
   let ftTimer = 0;
   el.ftQuery.addEventListener('input', () => {
@@ -4952,6 +4992,7 @@ const colAlign = () => {
 
 const menuTree = () => [
   {
+    icon: 'file-text',
     label: tt('文件'),
     /* 每次展开都重算：最近打开是动态的，固定数组会永远停在打开那一刻的样子 */
     items: () => [
@@ -4984,6 +5025,7 @@ const menuTree = () => [
     ],
   },
   {
+    icon: 'pencil',
     label: tt('编辑'),
     items: [
       { id: 'undo', label: tt('撤销'), kbd: 'Ctrl+Z', disabled: () => !canUndo() },
@@ -5000,6 +5042,7 @@ const menuTree = () => [
     ],
   },
   {
+    icon: 'type',
     label: tt('格式'),
     items: [
       /* 四级别是互斥的单选题，横排一行：比竖着占 4 行省地方，
@@ -5037,6 +5080,7 @@ const menuTree = () => [
   {
     /* 「加东西」和「改样子」本来就是两件事，混在一个菜单里 38 项谁都得找半天。
        拆出去之后：格式 15 项、插入 6 项，各自一屏看完 */
+    icon: 'plus',
     label: tt('插入'),
     items: [
       { id: 'link', label: tt('链接…'), icon: 'link', kbd: 'Ctrl+K', disabled: wysOnly },
@@ -5055,6 +5099,7 @@ const menuTree = () => [
     ],
   },
   {
+    icon: 'eye',
     label: tt('视图'),
     items: [
       { id: 'modeWysiwyg', label: tt('所见即所得'), kbd: 'Ctrl+1', checked: markMode('wysiwyg'), disabled: () => !hasTab() },
@@ -5086,6 +5131,7 @@ const menuTree = () => [
     ],
   },
   {
+    icon: 'wand-sparkles',
     label: tt('工具'),
     items: [
       { id: 'palette', label: tt('命令面板…'), kbd: 'Ctrl+Shift+P' },
@@ -5114,10 +5160,12 @@ const menuTree = () => [
     /* 设置原本塞在「工具」最后一项，位置不对：工具是「处理文本」（排序、去重、对比），
        设置是「配置软件」。提成顶级项后，它有了自己的位置，点一下直接开面板——
        没有下拉，所以不跟别的菜单抢「展开/收起」那套交互。 */
+    icon: 'settings',
     label: tt('设置'),
     action: () => showSettings(),
   },
   {
+    icon: 'info',
     label: tt('帮助'),
     items: [
       { id: 'manual', label: tt('使用手册') },
@@ -5133,10 +5181,12 @@ const menuTree = () => [
      辅助动作（插入时间 / 显示 / 复制路径 / 清空）留在「文件」的速记小节，
      频率低得多，不该借「打开」占用户第二次点击。 */
   {
+    icon: 'notebook-pen',
     label: tt('速记'),
     action: () => { commands.quickNote(); },
   },
   {
+    icon: 'file-diff',
     label: tt('对比'),
     items: [
       { id: 'textCompare', label: tt('文本对比…'), kbd: 'Ctrl+D' },
@@ -5149,6 +5199,7 @@ const menuTree = () => [
        不是排序 / 去重 / 对比那类「处理文本」的动作；面板开关与新建会话
        都该伸手就到。新建终端沿用上次的 shell（settings.termShell），
        要挑 shell 或提权就走面板上页签旁那颗 ＋。 */
+    icon: 'terminal',
     label: tt('终端'),
     items: [
       { id: 'toggleTerm', label: tt('显示终端'), kbd: 'Ctrl+`', checked: () => termVisible() },
@@ -5167,6 +5218,7 @@ function setupAppMenu() {
   if (!el.menubar) return;
   menuApi = createAppMenu({
     bar: el.menubar,
+    trigger: $('btnMainMenu'),
     menus: menuTree(),
     run: (id) => { const fn = commands[id]; if (fn) fn(); },
   });
