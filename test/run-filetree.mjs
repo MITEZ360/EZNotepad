@@ -338,10 +338,7 @@ try {
     (await ev(`window.__expanded.slice(-1)[0] || []`)).includes('C:/work'),
     JSON.stringify(await ev(`window.__expanded.slice(-1)[0] || []`)));
 
-  /* ---- 项目卡：根行 + 展开的子项在同一张白色纸面上（2.2.9 改） ----
-     以前白卡只包住根行、子项散在灰面上（用户报「项目展开后，白色背景区域应该包含
-     展开的子文件」）。现在 .ft-group 是卡片，根行透明、卡面 + 描边在 .ft-group 上；
-     根行自身仍是 folders 图标 / 13px / 650 / 28 高；多根之间卡片留 8px 间距。 */
+  /* ---- 多项目分组：扁平分区（去掉白卡边框），展开后根行吸顶 ---- */
   const look = await ev(`(() => {
     const rs = [...document.querySelectorAll('.ft-root')];
     const sub = document.querySelector('.ft-row.dir');
@@ -351,26 +348,27 @@ try {
       const s = getComputedStyle(n), r = n.getBoundingClientRect();
       return { h: Math.round(r.height), fs: parseFloat(s.fontSize), fw: Number(s.fontWeight),
         bg: s.backgroundColor, shadow: s.boxShadow, pad: s.paddingLeft,
+        pos: s.position, top: s.top,
         ico: n.querySelector('.ft-ico use')?.getAttribute('href') };
     };
     const cs = getComputedStyle(group);
     const gr = group.getBoundingClientRect();
     return {
       root: st(rs[0]), sub: st(sub),
-      card: { bg: cs.backgroundColor, shadow: cs.boxShadow, radius: parseFloat(cs.borderTopLeftRadius) },
+      card: { bg: cs.backgroundColor, shadow: cs.boxShadow, borderTop: getComputedStyle(gs[1]).borderTopStyle },
       cardHasKids: group.contains(document.querySelector('.ft-row')),
       subInSameCard: group.contains(sub),
       cardH: Math.round(gr.height), rootH: Math.round(rs[0].getBoundingClientRect().height),
       gap: gs[1] ? Math.round(gs[1].getBoundingClientRect().top - gr.bottom) : 0,
     };
   })()`);
-  ok('项目卡是纸面卡：有底色 / 描边 / 圆角，根行与展开的子项都在同一张卡里',
-    look.card.bg !== 'rgba(0, 0, 0, 0)' && look.card.shadow !== 'none' && look.card.radius >= 6
+  ok('多项目分组是扁平分区：无白卡框线，根行与展开的子项同属一个分组，多根之间有分割线',
+    look.card.bg === 'rgba(0, 0, 0, 0)' && look.card.shadow === 'none'
       && look.cardHasKids && look.subInSameCard && look.cardH > look.rootH + 24,
     JSON.stringify({ card: look.card, cardH: look.cardH, rootH: look.rootH }));
-  ok('根行是项目头：folders 图标 / 13px / 650 / 28 高，自身透明（纸面交给卡片）',
+  ok('根行是吸顶项目头：folders 图标 / 13px / 650 / 28 高 / 展开时 sticky 吸顶',
     look.root.ico === '#i-folders' && look.root.fs >= 13 && look.root.fw >= 600 && look.root.h >= 27
-      && look.root.bg === 'rgba(0, 0, 0, 0)',
+      && look.root.pos === 'sticky' && look.root.top === '0px',
     JSON.stringify(look.root));
   ok('子文件夹行保持轻量：folder 图标 / 12px / 400 / 24 高 / 透明无描边',
     look.sub.ico === '#i-folder' && look.sub.fs === 12 && look.sub.fw === 400 && look.sub.h === 24
