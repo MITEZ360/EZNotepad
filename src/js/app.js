@@ -4566,12 +4566,17 @@ function changeEncoding() {
   const t = activeTab();
   if (!t) return;
   const box = document.createElement('div');
-  box.innerHTML = `<div class="dlg-text">${tt('当前编码：')}<b>${t.encoding}</b>${t.bom ? tt('（含 BOM）') : ''}</div>
-    <div class="dlg-label">${tt('以其它编码重新解读当前文件')}</div>
-    <div class="dlg-row">${['UTF-8', 'GBK', 'UTF-16LE'].map((e) => `<button class="mini" data-reopen="${e}" ${t.path ? '' : 'disabled'}>${tt('按 {enc} 重新打开', { enc: e })}</button>`).join('')}</div>
-    <div class="dlg-label">${tt('保存时使用编码')}</div>
-    <div class="dlg-row">${['UTF-8', 'GBK', 'UTF-16LE'].map((e) => `<button class="mini${e === t.encoding ? ' primary' : ''}" data-saveenc="${e}">${e}</button>`).join('')}</div>
-    <label class="chk" style="margin-top:14px;display:flex"><input type="checkbox" id="bomChk" ${t.bom ? 'checked' : ''}> ${tt('保存时写入 BOM')}</label>`;
+  box.className = 'enc-dlg';
+  box.innerHTML = `<div class="enc-cur"><span class="enc-cur-lbl">${tt('当前编码：')}</span><span class="enc-badge">${t.encoding}${t.bom ? tt('（含 BOM）') : ''}</span></div>
+    <div class="enc-sec">
+      <div class="dlg-label">${tt('以其它编码重新解读当前文件')}</div>
+      <div class="dlg-row enc-grid">${['UTF-8', 'GBK', 'UTF-16LE'].map((e) => `<button class="mini" data-reopen="${e}" ${t.path ? '' : 'disabled'}>${tt('按 {enc} 重新打开', { enc: e })}</button>`).join('')}</div>
+    </div>
+    <div class="enc-sec">
+      <div class="dlg-label">${tt('保存时使用编码')}</div>
+      <div class="dlg-row enc-grid">${['UTF-8', 'GBK', 'UTF-16LE'].map((e) => `<button class="mini${e === t.encoding ? ' primary' : ''}" data-saveenc="${e}">${e}</button>`).join('')}</div>
+      <label class="chk enc-bom"><input type="checkbox" id="bomChk" ${t.bom ? 'checked' : ''}> ${tt('保存时写入 BOM')}</label>
+    </div>`;
   dialog({ title: tt('文件编码'), body: box, buttons: [{ id: 'cancel', label: tt('关闭') }] });
   setTimeout(() => {
     $('dlgBody').querySelectorAll('[data-saveenc]').forEach((b) => {

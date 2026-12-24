@@ -2285,6 +2285,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .mini.primary:hover { filter: brightness(1.06); }
 .mini.ghost { background: transparent; border-color: transparent; }
 .mini.ghost:hover { background: var(--bg-hover); }
+.mini:disabled { opacity: .42; cursor: not-allowed; pointer-events: none; }
 
 /* 对话框按钮上的单键快捷键帽。用 ::after + data-key 而不是内嵌 <kbd>：
    静态按钮（对比窗口的关窗确认条）带 data-i18n，切语言时会被整体覆写成
@@ -2431,6 +2432,28 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .dlg-row { display: flex; align-items: center; gap: 8px; }
 .dlg-row .dlg-input { width: 64px; margin: 0; text-align: center; }
 .dlg-row span { font-size: var(--fs-1); color: var(--fg-soft); }
+.dlg-label {
+  font-size: 11px; font-weight: 600; letter-spacing: .03em;
+  color: var(--fg-faint); margin: 0 0 8px;
+}
+.enc-dlg { display: flex; flex-direction: column; gap: 12px; }
+.enc-cur {
+  display: flex; align-items: center; gap: 8px;
+  font-size: var(--fs-2); color: var(--fg-soft);
+}
+.enc-badge {
+  display: inline-flex; align-items: center;
+  padding: 2px 9px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent);
+  font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+}
+.enc-sec {
+  padding: 12px 14px; border-radius: var(--r-2);
+  background: var(--bg-well);
+}
+.enc-grid { flex-wrap: wrap; gap: 6px; }
+.enc-grid .mini { height: 28px; padding: 0 11px; border-radius: 6px; }
+.enc-bom { margin-top: 11px; display: flex; }
 
 /* 历史版本列表：一行一个版本，右侧两个动作。
    时间与大小同一行左右分开，扫一眼就能找到「刚才那版」 */
