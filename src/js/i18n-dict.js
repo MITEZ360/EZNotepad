@@ -887,4 +887,6 @@ export const DICT = {
   '链接': ['連結', 'Link', 'リンク', '링크', 'Lien', 'Link', 'Enlace', 'Link'],
   '清除格式': ['清除格式', 'Clear formatting', '書式をクリア', '서식 지우기', 'Effacer la mise en forme', 'Formatierung entfernen', 'Borrar formato', 'Limpar formatação'],
   '文字格式': ['文字格式', 'Text formatting', '文字の書式', '글자 서식', 'Mise en forme du texte', 'Textformatierung', 'Formato de texto', 'Formatação de texto'],
+  '输入英文或中文筛选…': ['輸入英文或中文篩選…', 'Type to filter…', '入力して絞り込み…', '입력하여 필터…', 'Tapez pour filtrer…', 'Zum Filtern tippen…', 'Escribe para filtrar…', 'Digite para filtrar…'],
+  '无匹配项': ['無符合項目', 'No matches', '一致なし', '일치하는 항목 없음', 'Aucun résultat', 'Keine Treffer', 'Sin coincidencias', 'Sem correspondências'],
 };

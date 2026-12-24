@@ -5309,12 +5309,8 @@ let bmMode = 'convert';
    1) 关面板而没选任何项时，要把那个 "/" 补回正文（用户可能就是想打个斜杠）；
    2) 当前块是空段落时直接把这一块改类型，而不是在它下面再造一个（留个空行很难看）。 */
 let bmFromSlash = false;
-/* 被拦下的 "/" 应该回到哪里：{ block, off }。off 是按 .w-text 的字符偏移算的，
-   跟 wysiwyg 的 offsetIn 同一套口径（忽略 <br>，零宽空格算一个字符）。 */
 let slashAt = null;
-/* 键盘高亮：焦点始终留在编辑区（菜单一抢焦点，正文选区就没了），所以「当前项」
-   用 .hot 类表达，而不是真焦点。bmRows 只收**可键盘导航**的可执行项：
-   head / sep 不收，破坏性的「删除这一块」也不收（见 openBlockMenu）。 */
+let slashQuery = '';
 let bmHot = -1;
 let bmRows = [];
 
@@ -5425,26 +5421,58 @@ function refreshHandle() {
   if (target) placeHandle(target); else hideHandle();
 }
 
-function openBlockMenu(mode, fromSlash = false) {
-  /* 同一刻只留一张浮层：右键菜单开着时去点左侧手柄、或反过来，旧的那张先收。
-     以前两边各自独立，右键菜单 + 选区格式条 + 转换面板能同屏叠出三层。 */
+const SLASH_ALIAS = {
+  body: 'body p text paragraph',
+  h1: 'h1 heading1 title',
+  h2: 'h2 heading2',
+  h3: 'h3 heading3',
+  ul: 'ul bullet list',
+  ol: 'ol numbered list',
+  taskList: 'todo task checkbox',
+  quote: 'quote blockquote',
+  codeBlock: 'code codeblock pre',
+  calloutInfo: 'callout info note',
+  calloutWarning: 'callout warning warn',
+  calloutDanger: 'callout danger error',
+  calloutSuccess: 'callout success ok tip',
+  table: 'table 3x3 grid',
+  tablePrompt: 'table custom',
+  hr: 'hr divider line',
+  mathBlock: 'math latex formula',
+  toc: 'toc contents outline',
+  link: 'link url',
+  image: 'image img pic',
+};
+
+function renderSlashBar(box) {
+  const bar = document.createElement('div');
+  bar.className = 'bm-slash-bar';
+  const ico = document.createElement('span');
+  ico.className = 'bm-slash-ico';
+  ico.textContent = '/';
+  const q = document.createElement('span');
+  q.className = 'bm-slash-q' + (slashQuery ? '' : ' empty');
+  q.textContent = slashQuery || tt('输入英文或中文筛选…');
+  bar.append(ico, q);
+  box.appendChild(bar);
+}
+
+function openBlockMenu(mode, fromSlash = false, keepQuery = false) {
   closeContextMenu();
   if (el.wysFloat) el.wysFloat.classList.add('hidden');
   wys.hideImgBox();
   if (!handleBlock || !handleBlock.isConnected) return;
-  /* 鼠标打开的菜单没有待补的斜杠；万一切标签/切模式时漏了一个，这里一并作废，
-     免得关面板时往旧块里插字符 */
-  if (!fromSlash) slashAt = null;
+  if (!fromSlash) { slashAt = null; slashQuery = ''; }
+  else if (!keepQuery) slashQuery = '';
   const box = el.wBlockMenu;
-  // 同一个按钮再点一次 = 收起
-  if (!box.classList.contains('hidden') && bmMode === mode) { closeBlockMenu(); return; }
+  if (!keepQuery && !box.classList.contains('hidden') && bmMode === mode) { closeBlockMenu(); return; }
   bmMode = mode;
   bmFromSlash = fromSlash;
-  anchorBlock = handleBlock;        // 菜单锚在手柄上，锚点跟它对齐
+  anchorBlock = handleBlock;
   box.innerHTML = '';
   bmRows = [];
   bmHot = -1;
-  box.scrollTop = 0;                // 重建后别继承上一次的滚动位置
+  box.scrollTop = 0;
   box.classList.remove('hidden');
 
   const head = (t) => {
@@ -5464,41 +5492,44 @@ function openBlockMenu(mode, fromSlash = false) {
     b.className = 'bm-item' + (checked ? ' checked' : '') + (it.danger ? ' danger' : '');
     b.setAttribute('role', 'menuitem');
     if (checked) b.setAttribute('aria-checked', 'true');
-    /* 右侧固定显示面板内的**选择键**：一次按键就到位，这才是这张面板的主交互。
-       全局快捷键退到 title / aria-keyshortcuts —— 两个 kbd 挤在一行会把
-       「表格（自定大小）…」这种长标签顶到换行。 */
     b.dataset.key = it.key || '';
     b.innerHTML = svgIco(it.icon || 'type') + `<span>${it.label}</span>`
       + (it.key ? `<kbd class="bm-kbd">${it.key}</kbd>` : '');
     if (it.kbd) { b.title = it.kbd; b.setAttribute('aria-keyshortcuts', it.kbd); }
-    b.addEventListener('mousedown', (e) => e.preventDefault());   // 保住编辑区选区
-    /* 鼠标停在谁身上，Enter 就作用在谁身上 —— 键盘和鼠标混着用也不会错位。
-       破坏性项不进 bmRows：它仍可鼠标点、hover 也有反馈，但 ↑↓ / Home / End
-       的循环里永远不会有它，盲按到末项再 Enter 不会平白少一块。 */
+    b.addEventListener('mousedown', (e) => e.preventDefault());
     if (navigable) {
       const idx = bmRows.push(b) - 1;
       b.addEventListener('mouseenter', () => { bmHot = idx; });
     } else {
-      /* 鼠标挪到删除项上时把键盘高亮清掉：否则别处还留着 .hot，
-         这一刻按 Enter 会执行那个「别处的项」，用户却以为点在删除上。 */
       b.addEventListener('mouseenter', () => bmHover(-1));
     }
     b.onclick = () => bmRun(it.id);
     box.appendChild(b);
   };
 
+  if (fromSlash) renderSlashBar(box);
+
   const cur = mode === 'convert' ? kindOfBlock(handleBlock) : '';
-  if (handleBlock.dataset.type === 'hr' && mode !== 'insert') {
-    /* 分割线没有可搬的文本，转换面板那一整排块类型对它全是死路
-       （convertBlock 会直接 return）。只摆一条能兑现的块操作。
-       ⛔ 别把插入面板也划进这一支：「＋」的意思是「在线下面加东西」，
-       一个只有「删除这一块」的菜单等于把这个入口做废了。 */
+  const q = fromSlash ? slashQuery.trim().toLowerCase() : '';
+  if (q) {
+    const all = [...blockKinds(), ...blockInserts()];
+    const hits = all.filter((it) => {
+      const hay = `${it.label} ${it.id} ${it.key || ''} ${SLASH_ALIAS[it.id] || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+    if (hits.length) {
+      hits.forEach((it) => item(it, false));
+      bmHover(0);
+    } else {
+      const empty = document.createElement('div');
+      empty.className = 'bm-empty';
+      empty.textContent = tt('无匹配项');
+      box.appendChild(empty);
+    }
+  } else if (handleBlock.dataset.type === 'hr' && mode !== 'insert') {
     head(tt('分割线'));
     item({ id: 'deleteBlock', label: tt('删除这一块'), icon: 'trash-2', danger: true }, false, false);
   } else {
-    /* 最近用过的块排在最前（Notion 的 Recently used）。只给插入面板 ——
-       转换面板的项本来就少，多一段反而要往下找。这一组的项不给选择键：
-       同一个 id 在下面还会出现一次，键盘直达只该命中一个。 */
     if (mode === 'insert') {
       const all = [...blockInserts(), ...blockKinds()];
       const rec = bmRecent().map((id) => all.find((x) => x.id === id)).filter(Boolean);
@@ -5521,16 +5552,12 @@ function openBlockMenu(mode, fromSlash = false) {
       blockInserts().forEach((it) => item(it, false));
     } else {
       sep();
-      /* 转换面板底部补上块级删除：和「改类型」同属块操作。故意不给选择键、
-         也不进键盘导航 —— 面板里 0~9 / w / d / s 是盲打键，↑↓ / End + Enter
-         同样是盲按；破坏性操作只留鼠标这条明确路径。 */
       item({ id: 'deleteBlock', label: tt('删除这一块'), icon: 'trash-2', danger: true }, false, false);
     }
   }
 
-  // 贴着按钮展开；右边放不下就翻到左边，下边放不下就往上收
   const hr = el.wHandle.getBoundingClientRect();
-  const mw = box.offsetWidth || 198;
+  const mw = box.offsetWidth || 220;
   const mh = box.offsetHeight || 280;
   let left = hr.right + 8;
   let top = hr.top - 5;
@@ -5538,7 +5565,6 @@ function openBlockMenu(mode, fromSlash = false) {
   if (top + mh > window.innerHeight - 8) top = Math.max(8, window.innerHeight - mh - 8);
   box.style.left = Math.round(left) + 'px';
   box.style.top = Math.round(top) + 'px';
-  /* 高亮要落在真正被点的那个按钮上：点 + 却亮抓手，会让人以为菜单开错了 */
   el.whAdd.classList.toggle('open', mode === 'insert');
   el.whMenu.classList.toggle('open', mode === 'convert');
 }
@@ -5600,23 +5626,21 @@ function caretOffsetInBlock(block) {
     它本来该在的位置，而不是跟到新光标处。 */
 function restoreSlash() {
   const s = slashAt;
+  const q = slashQuery;
   slashAt = null;
+  slashQuery = '';
   if (!s) return;
-  /* 面板还开着的这期间用户可能切了模式/切了标签：那时编辑区里的内容已经不是
-     「他打字时那一份」，再往里插字符只会插到别人身上。丢掉比分错地方好。 */
   if (!isWysMode()) return;
   const block = s.block;
   if (!block || !block.isConnected) return;
   const t = block.querySelector('.w-text');
   if (!t) return;
-  /* 光标还停在原处（Esc / 打字触发关闭）才把光标推到斜杠后面；
-     已经点到别处的就别抢焦点。判据和开面板时同一套口径（能认「光标停在块上」）。 */
   const stick = caretOffsetInBlock(block) === s.off;
   const p = textPosAt(t, s.off);
   const r = document.createRange();
   try { r.setStart(p.node, p.off); } catch { return; }
   r.collapse(true);
-  const ch = document.createTextNode('/');
+  const ch = document.createTextNode('/' + q);
   r.insertNode(ch);
   if (stick) {
     const sel = window.getSelection();
@@ -5637,8 +5661,6 @@ function closeBlockMenu() {
   bmFromSlash = false;
   el.whAdd.classList.remove('open');
   el.whMenu.classList.remove('open');
-  /* 没选东西就关掉 = 那个 "/" 得还给用户。放在清完 UI 之后：它要往正文里
-     插字符、重排，菜单还留着会跟着抖一下。 */
   restoreSlash();
 }
 
@@ -6040,18 +6062,50 @@ function setupBlockHandle() {
       else closeBlockMenu();
       return;
     }
-    /* 单字符直达：面板开着的这瞬间，数字和字母是「选择」不是「打字」。
-       精确匹配优先 —— t 与 T 是同一族的两档（表格 3×3 / 自定大小）。
-       没命中的字符照常掉进下面的「收起菜单、字符落进正文」，所以
-       "/abc" 这种「其实想打斜杠」的输入只会多闪一下面板，不丢字。 */
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && k.length === 1) {
-      const lk = k.toLowerCase();
-      const hit = bmRows.find((b) => b.dataset.key === k)
-        || bmRows.find((b) => b.dataset.key && b.dataset.key.toLowerCase() === lk);
-      if (hit) { e.preventDefault(); e.stopPropagation(); hit.click(); return; }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (bmFromSlash && k === 'Backspace') {
+        e.preventDefault(); e.stopPropagation();
+        if (slashQuery.length) {
+          slashQuery = slashQuery.slice(0, -1);
+          openBlockMenu('insert', true, true);
+        } else {
+          closeBlockMenu();
+        }
+        return;
+      }
+      if (bmFromSlash && k.length === 1 && /[a-zA-Z0-9_-]/.test(k)) {
+        e.preventDefault(); e.stopPropagation();
+        slashQuery += k;
+        openBlockMenu('insert', true, true);
+        return;
+      }
+      if (k.length === 1) {
+        const lk = k.toLowerCase();
+        const hit = bmRows.find((b) => b.dataset.key === k)
+          || bmRows.find((b) => b.dataset.key && b.dataset.key.toLowerCase() === lk);
+        if (hit) { e.preventDefault(); e.stopPropagation(); hit.click(); return; }
+      }
+      closeBlockMenu();
     }
-    if (!e.ctrlKey && !e.metaKey && !e.altKey) closeBlockMenu();
   }, true);
+
+  let caretHandleRaf = 0;
+  document.addEventListener('selectionchange', () => {
+    if (caretHandleRaf) return;
+    caretHandleRaf = requestAnimationFrame(() => {
+      caretHandleRaf = 0;
+      if (!isWysMode() || blockMenuOpen() || hoverOnHandle) return;
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
+      const blk = wys.currentBlock();
+      if (blk && el.wysiwyg.contains(blk)) {
+        el.wHandle.classList.add('is-caret');
+        placeHandle(blk);
+      }
+    });
+  });
+  el.wHandle.addEventListener('mouseenter', () => el.wHandle.classList.remove('is-caret'));
+  el.wysiwyg.addEventListener('mousemove', () => el.wHandle.classList.remove('is-caret'));
 }
 
 /* ---------------- 所见即所得：选区浮动格式条 ----------------
@@ -6084,8 +6138,15 @@ function checkWysFloat() {
   if (!from || !to || !root.contains(from) || !root.contains(to)) { hide(); return; }
   const b1 = from.closest('.w-block');
   const b2 = to.closest('.w-block');
-  /* 跨块选区没有自洽的行内格式语义（包进去会把块结构拆散）—— 不弹 */
-  if (!b1 || b1 !== b2 || !WYS_FLOAT_KINDS.has(b1.dataset.type || '')) { hide(); return; }
+  if (!b1 || b1 !== b2) { hide(); return; }
+  const bType = b1.dataset.type || '';
+  if (bType === 'table') {
+    const c1 = from.closest('td, th');
+    const c2 = to.closest('td, th');
+    if (!c1 || c1 !== c2) { hide(); return; }
+  } else if (!WYS_FLOAT_KINDS.has(bType)) {
+    hide(); return;
+  }
 
   /* 当前选区命中的格式点亮：已经加粗的字再点一次就是取消 */
   const inTag = (q) => !!(from.closest(q) || to.closest(q));

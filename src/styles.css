@@ -2742,7 +2742,9 @@ body[data-theme="dark"] .ctx-seg .ctx-pill.on:hover:not(:disabled) {
 /* ---- 行首块手柄：只在光标 / 鼠标所在那一行浮出，落在正文左侧的留白里 ----
    它挂在 .edit-wrap 上而不是块里，所以浏览器选不中、退格删不到、也不会被
    sweepBlock 当成游离节点吸进正文（.w-hash 踩过这个坑）。 */
-.w-handle { position: absolute; z-index: 6; display: flex; align-items: center; gap: 1px; }
+.w-handle { position: absolute; z-index: 6; display: flex; align-items: center; gap: 1px; transition: opacity 120ms var(--ease-out); }
+.w-handle.is-caret { opacity: .42; }
+.w-handle.is-caret:hover { opacity: 1; }
 .w-handle.hidden { display: none; }
 .wh-btn {
   width: 21px; height: 22px; padding: 0; flex: none;
@@ -2824,14 +2826,28 @@ body[data-theme="dark"] .ctx-seg .ctx-pill.on:hover:not(:disabled) {
    5px 内边距、30px 行高、同样的分组标题与 1px 混底分隔线 —— 两张菜单
    挨着出现时不能长得像两个应用的组件 */
 .w-bmenu {
-  position: absolute; z-index: 60; min-width: 210px; padding: 5px 5px 7px;
-  /* 「插入」模式有 14 项，窗口矮时会顶出屏幕；给个上限让它自己滚 */
+  position: absolute; z-index: 60; min-width: 224px; padding: 6px;
   max-height: calc(100vh - 24px); overflow: auto; overscroll-behavior: contain;
-  background: var(--bg-float); border-radius: 10px;
+  background: var(--bg-float); border-radius: 12px;
   box-shadow: var(--shadow-float);
   animation: pop var(--dur) var(--ease-out);
 }
 .w-bmenu.hidden { display: none; }
+.bm-slash-bar {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 8px; margin-bottom: 4px;
+  border-radius: 7px; background: var(--bg-well);
+  font-size: var(--fs-1);
+}
+.bm-slash-ico {
+  font-family: var(--font-mono); font-weight: 700; color: var(--accent);
+}
+.bm-slash-q { color: var(--fg); font-weight: 500; }
+.bm-slash-q.empty { color: var(--fg-faint); font-weight: 400; }
+.bm-empty {
+  padding: 14px 10px; text-align: center;
+  font-size: var(--fs-1); color: var(--fg-faint);
+}
 .w-bmenu .bm-head {
   padding: 10px 9px 5px;
   font-size: var(--fs-1); font-weight: 500; line-height: 1;
@@ -3321,7 +3337,7 @@ body:not([data-nowrap]) .wysiwyg { overflow-wrap: break-word; }
 
 /* 轻量磨砂玻璃：仅作用于按需弹出的小面积浮层，不给全屏遮罩或滚动区加 blur，
    既能提升菜单/命令面板的通透质感，又保证打字与滚动零性能开销。 */
-.menubar-rail, .appmenu, .menu-panel, .ctx-menu, .palette-box {
+.menubar-rail, .appmenu, .menu-panel, .ctx-menu, .palette-box, .w-bmenu, .wys-float {
   background: color-mix(in srgb, var(--bg-float) 84%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.35);
   backdrop-filter: blur(18px) saturate(1.35);
