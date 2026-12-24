@@ -1685,10 +1685,10 @@ input[type="search"] { cursor: var(--cur-text), text; }
 .cm-line.cm-ig {
   background-image: repeating-linear-gradient(
     to right,
-    transparent 0,
-    transparent calc(var(--ig-step) - 1px),
-    var(--indent-guide) calc(var(--ig-step) - 1px),
-    var(--indent-guide) var(--ig-step)
+    var(--indent-guide) 0,
+    var(--indent-guide) 1px,
+    transparent 1px,
+    transparent var(--ig-step)
   );
   background-size: calc(var(--ig-count) * var(--ig-step)) 100%;
   background-repeat: no-repeat;

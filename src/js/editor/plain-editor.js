@@ -431,8 +431,37 @@ function indentStepOf(doc) {
 
 function buildIndentGuides(view, step) {
   const doc = view.state.doc;
+  const state = view.state;
   const seen = new Set();
   const marks = [];
+  let minFirst = Infinity;
+  let maxLast = 0;
+  for (const { from, to } of view.visibleRanges) {
+    const f = doc.lineAt(from).number;
+    const l = doc.lineAt(to).number;
+    if (f < minFirst) minFirst = f;
+    if (l > maxLast) maxLast = l;
+  }
+  if (!maxLast) return Decoration.none;
+
+  /* 只收集覆盖到视口的可折叠块（向上最多回溯 300 行），非块区域的缩进不画线 */
+  const scanFrom = Math.max(1, minFirst - 300);
+  const blocks = [];
+  for (let n = scanFrom; n <= maxLast; n++) {
+    const ln = doc.line(n);
+    const f = foldable(state, ln.from, ln.to);
+    if (!f) continue;
+    let endNo = doc.lineAt(f.to).number;
+    if (endNo > n) {
+      const endTrim = doc.line(endNo).text.trimStart();
+      if (/^[}\])]/.test(endTrim)) endNo--;
+    }
+    if (endNo >= n + 1 && endNo >= minFirst) {
+      blocks.push([n + 1, endNo]);
+    }
+  }
+  if (!blocks.length) return Decoration.none;
+
   /* null = 这一行没有非空白内容；否则返回缩进层级（向下取整到整层） */
   const levelOf = (lineNo) => {
     const text = doc.line(lineNo).text;
@@ -447,9 +476,14 @@ function buildIndentGuides(view, step) {
     for (let no = first; no <= last; no++) {
       if (seen.has(no)) continue;
       seen.add(no);
+      let depth = 0;
+      for (let b = 0; b < blocks.length; b++) {
+        if (no >= blocks[b][0] && no <= blocks[b][1]) depth++;
+      }
+      if (depth === 0) continue;
       let level = levelOf(no);
       if (level === null) {
-        /* 空行：看上下最近两行非空行，取较浅的一级 */
+        /* 块内空行：看上下最近两行非空行，取较浅的一级 */
         let up = 0;
         for (let k = no - 1; k >= 1 && k >= no - INDENT_BLANK_SCAN; k--) {
           const v = levelOf(k);
@@ -462,6 +496,7 @@ function buildIndentGuides(view, step) {
         }
         level = Math.min(up, down);
       }
+      level = Math.min(depth, level);
       if (level > 0) {
         marks.push(Decoration.line({
           class: 'cm-ig',
