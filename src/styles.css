@@ -374,7 +374,7 @@ input { font-family: inherit; font-size: inherit; color: inherit; }
 /* 浮层统一外观：0.5px 描边 + 一层淡影（--shadow-float）。
    原来那圈 box-shadow 是「画在阴影里的线」，既不随主题变亮，也画不出真实的边界；
    现在线归线、影归影，两种主题下浮层都不会糊进背后的纸面。 */
-.appmenu, .menu-panel, .findbar, .modal, .ctx-menu, .palette-box,
+.appmenu, .menu-panel, .modal, .ctx-menu, .palette-box,
 .w-bmenu, .wys-float, .drop-hint-box, .toast, .cmp-find, .cmp-list, .cmp-rtip {
   border: var(--bw) solid var(--line-strong);
 }
@@ -1336,10 +1336,14 @@ body.ft-dragging .ft-root { cursor: grabbing; }
       真那样岛就跟着塌了 */
 .main-row {
   flex: 1; min-width: 0; min-height: 0;
-  display: flex;
+  display: flex; flex-direction: column;
   background: var(--bg-panel);
   border-radius: 10px; overflow: hidden;
   box-shadow: var(--island-ring);
+}
+.main-inner {
+  flex: 1; min-width: 0; min-height: 0;
+  display: flex;
 }
 
 .editor-pane {
@@ -1745,33 +1749,23 @@ input[type="search"] { cursor: var(--cur-text), text; }
 /* 校验通过也用同一块横幅，只换语义色 —— 两种结果占同一处，视线不用另找 */
 .json-err.ok { background: var(--add-bg); color: var(--add-fg); }
 
-/* ================= 查找条 ================= */
-/* 一个条两种状态：折叠 = 只查找；点左边箭头展开成「查找 + 替换」两行。
-   模式开关（大小写 / 正则 / 全词 / 选区）做成输入框右侧的小方格，
-   不再单独占一行复选框——那一行会把整个条撑高一个行高，还容易折行。 */
+/* ================= 查找条（IDEA 式顶栏停靠） ================= */
 .findbar {
-  position: absolute; top: 8px; right: 16px; z-index: 20;
-  display: flex; flex-direction: column; gap: 5px;
-  background: var(--bg-float);
-  border-radius: var(--r-2); box-shadow: var(--shadow-float); padding: 6px 8px;
-  max-width: calc(100% - 32px);
+  position: relative; flex: none; width: 100%; z-index: 10;
+  display: flex; flex-direction: column; gap: 6px;
+  background: var(--bg-side);
+  border: none; border-bottom: var(--bw) solid var(--line);
+  border-radius: 0; box-shadow: none; padding: 6px 12px;
 }
-.fb-row { display: flex; align-items: flex-start; gap: 4px; }
+.fb-row { display: flex; align-items: flex-start; gap: 5px; flex-wrap: wrap; }
 
 .findbar.expanded .fb-arrow .ico { transform: rotate(90deg); }
 
-/* 输入框：单行起步，插了换行自己长高（最多四行，再高就内部滚动）。
-   宽度按 336 起（原 168 的两倍）—— 查找的常常是一整句，168 只露十来个字。
-   但不写死：查找条是右贴边的浮层，编辑器会被大纲栏 / 双栏挤窄（最小窗口
-   620、大纲 220 起，正文只剩 ~395），硬 336 会顶出面板。所以给目标宽度 +
-   `flex: 0 1 auto`，窄面板里只有它自己让位（下限 120）。
-   别改成 `flex-basis: 336px`：.findbar 是收缩适应宽度（shrink-to-fit），
-   basis 不参与它的 max-content 计算 —— 整条只有 472 宽，输入框反而缩到 149。 */
 .fb-field {
   position: relative; display: flex; align-items: center;
-  width: 336px; flex: 0 1 auto; min-width: 120px;
+  flex: 1 1 220px; max-width: 420px; min-width: 120px;
   border: var(--bw) solid var(--line-strong); border-radius: var(--r-1);
-  background: var(--bg);
+  background: var(--bg-panel);
 }
 .fb-field:focus-within { border-color: var(--accent); }
 /* 撑满这一格：宽度归 .fb-field 管，textarea 只管长高（宽度写死就撑不满） */
@@ -1820,7 +1814,7 @@ input[type="search"] { cursor: var(--cur-text), text; }
 .fb .ico { width: 14px; height: 14px; }
 .fb.icon-only { padding: 0; width: 26px; }
 .fb:hover { background: var(--bg-hover); color: var(--fg); }
-.fb.close { border: none; background: transparent; padding: 0; width: 24px; }
+.fb.close { border: none; background: transparent; padding: 0; width: 24px; margin-left: auto; }
 .fb.close .ico { width: 15px; height: 15px; }
 /* 替换行和查找框左对齐：让出箭头那一格 */
 .fb-replace-row { padding-left: 30px; }
@@ -3327,7 +3321,7 @@ body:not([data-nowrap]) .wysiwyg { overflow-wrap: break-word; }
 
 /* 轻量磨砂玻璃：仅作用于按需弹出的小面积浮层，不给全屏遮罩或滚动区加 blur，
    既能提升菜单/命令面板的通透质感，又保证打字与滚动零性能开销。 */
-.menubar-rail, .appmenu, .menu-panel, .ctx-menu, .findbar, .palette-box {
+.menubar-rail, .appmenu, .menu-panel, .ctx-menu, .palette-box {
   background: color-mix(in srgb, var(--bg-float) 84%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.35);
   backdrop-filter: blur(18px) saturate(1.35);
