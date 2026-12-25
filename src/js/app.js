@@ -4444,21 +4444,47 @@ function setupDrop() {
 }
 
 function setupSplitters() {
-  let dragging = null;
-  el.mid.addEventListener('mousedown', (e) => { dragging = 'mid'; e.preventDefault(); });
-  el.outlineSplitter.addEventListener('mousedown', (e) => { dragging = 'outline'; e.preventDefault(); });
-  window.addEventListener('mousemove', (e) => {
-    if (!dragging) return;
+  let drag = null;
+  const start = (kind, splitter, e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const startW = kind === 'outline'
+      ? el.outlinePane.getBoundingClientRect().width
+      : el.previewPane.getBoundingClientRect().width;
+    const splitW = kind === 'mid'
+      ? (el.editorPane.getBoundingClientRect().width + startW)
+      : 0;
+    drag = { kind, splitter, startX: e.clientX, startW, splitW };
+    splitter.classList.add('dragging');
     document.body.style.cursor = 'col-resize';
-    if (dragging === 'outline') {
-      el.outlinePane.style.width = Math.max(140, Math.min(420, e.clientX)) + 'px';
+    splitter.setPointerCapture?.(e.pointerId);
+  };
+  const move = (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    if (drag.kind === 'outline') {
+      const w = Math.max(140, Math.min(420, Math.round(drag.startW + dx)));
+      el.outlinePane.style.width = w + 'px';
     } else {
-      const ws = el.workspace.getBoundingClientRect();
-      const w = Math.max(240, ws.right - e.clientX);
+      const maxW = Math.max(240, Math.round(drag.splitW - 240));
+      const w = Math.max(240, Math.min(maxW, Math.round(drag.startW - dx)));
       el.previewPane.style.flex = `0 0 ${w}px`;
     }
-  });
-  window.addEventListener('mouseup', () => { dragging = null; document.body.style.cursor = ''; });
+  };
+  const stop = (e) => {
+    if (!drag) return;
+    drag.splitter.classList.remove('dragging');
+    if (e?.pointerId != null) {
+      try { drag.splitter.releasePointerCapture?.(e.pointerId); } catch {}
+    }
+    drag = null;
+    document.body.style.cursor = '';
+  };
+  el.mid.addEventListener('pointerdown', (e) => start('mid', el.mid, e));
+  el.outlineSplitter.addEventListener('pointerdown', (e) => start('outline', el.outlineSplitter, e));
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', stop);
+  window.addEventListener('pointercancel', stop);
   el.mid.addEventListener('dblclick', () => { el.previewPane.style.flex = '1'; });
 }
 

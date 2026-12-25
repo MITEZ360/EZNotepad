@@ -1337,12 +1337,14 @@ body.ft-dragging .ft-root { cursor: grabbing; }
   border-radius: 1px; background: transparent;
   transition: background 120ms var(--ease-out);
 }
-.splitter:hover::after { background: var(--accent-solid); }
+.splitter:hover::after,
+.splitter.dragging::after { background: var(--accent-solid); }
 /* 双栏的中缝是例外：编辑区与预览区在同一座岛上，缝里露出的还是纸面，
    不画线就完全看不出分界。⛔ 别把这条规则推广到 outlineSplitter ——
    那条缝两侧是两座不同的岛，画线等于把「缝隙分层」拆掉 */
 #midSplitter::after { top: 8px; bottom: 8px; background: var(--line); }
-#midSplitter:hover::after { background: var(--accent-solid); }
+#midSplitter:hover::after,
+#midSplitter.dragging::after { background: var(--accent-solid); }
 
 /* 右列 = 标签行 + 正文（编辑 / 预览）。岛是这一层，不是里面的 editor-pane ——
    内置手册这类只走预览的文档会把 editor-pane 整个 hidden，标签行要是住在
