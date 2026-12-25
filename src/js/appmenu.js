@@ -53,11 +53,7 @@ export function createAppMenu({ bar, menus, run, trigger }) {
     trigger.addEventListener('click', (e) => {
       e.stopPropagation();
       if (railOpen) close();
-      else {
-        showRail();
-        const first = cur.findIndex((m) => typeof m.action !== 'function');
-        if (first >= 0) open(first);
-      }
+      else showRail();
     });
   }
 
@@ -214,8 +210,9 @@ export function createAppMenu({ bar, menus, run, trigger }) {
     let x, y;
     if (trigger) {
       const br = bar.getBoundingClientRect();
+      const ir = buttons[i].getBoundingClientRect();
       x = br.right + 6;
-      y = br.top;
+      y = ir.top - 6;
     } else {
       const r = buttons[i].getBoundingClientRect();
       x = r.left;
@@ -281,7 +278,10 @@ export function createAppMenu({ bar, menus, run, trigger }) {
   window.addEventListener('resize', () => { if (openIndex >= 0 || (trigger && railOpen)) close(); });
 
   document.addEventListener('keydown', (e) => {
-    if (openIndex < 0) return;
+    if (openIndex < 0) {
+      if (trigger && railOpen && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      return;
+    }
     const k = e.key;
     if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     else if (k === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); step(1); }

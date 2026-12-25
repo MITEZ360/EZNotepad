@@ -3012,7 +3012,7 @@ function scheduleQuickSave(t) {
 }
 
 /** 立刻落盘。返回 false 表示这次没写成功（调用方决定要不要拦住关闭/退出） */
-async function flushQuickNote(t = tabs.find((x) => x.quickNote)) {
+async function flushQuickNote(t = tabs.find((x) => x.quickNote), explicit = false) {
   if (!t || !t.quickNote) return true;
   clearTimeout(quickTimer);
   /* 屏幕上那个标签的内容要先从编辑器读回来：编辑器的 flush 是防抖的，
@@ -3020,6 +3020,9 @@ async function flushQuickNote(t = tabs.find((x) => x.quickNote)) {
   if (activeTab() === t) t.content = readEditor(t);
   if (t.content === t.savedContent) return true;
   try {
+    if (t.savedContent && t.savedContent !== t.content) {
+      await be.saveHistory(t.path, t.savedContent, !explicit).catch(() => {});
+    }
     await be.saveText({ path: t.path, content: t.content, encoding: t.encoding, bom: t.bom });
     t.savedContent = t.content;
     quickWarned = false;
@@ -3051,7 +3054,7 @@ async function quickNoteSaveNow(t, copy = false) {
       return false;
     }
   }
-  const ok = await flushQuickNote(t);
+  const ok = await flushQuickNote(t, true);
   if (ok) toast(tt('速记已保存'));
   return ok;
 }
