@@ -6404,6 +6404,35 @@ function bindEvents() {
     ]);
   });
 
+  /* 预览模式防迷惑：用户在预览模式下打字或粘贴时提示「预览模式下不能编辑，请切换到编辑模式」；
+     鼠标点击、复制（Ctrl+C）、全选（Ctrl+A）、方向键等浏览操作不触发。 */
+  let lastPreviewHintAt = 0;
+  const warnPreviewReadOnly = () => {
+    const now = Date.now();
+    if (now - lastPreviewHintAt < 1800) return;
+    lastPreviewHintAt = now;
+    toast(tt('预览模式下不能编辑，请切换到编辑模式'));
+  };
+  const isInPreviewArea = (target) => {
+    const t = activeTab();
+    if (!t || t.mode !== 'preview') return false;
+    if (target && target.closest && target.closest('input, textarea, select, [contenteditable="true"], .term-panel, .dlg-mask, .ctx')) return false;
+    if (!target || target === document.body || target === document.documentElement) return true;
+    return !!(target.closest && (target.closest('#editorPane') || target.closest('#previewPane')));
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    if (!isInPreviewArea(e.target)) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const k = String(e.key || '').toLowerCase();
+    const isPasteOrCut = mod && !e.altKey && (k === 'v' || k === 'x');
+    const isTypingKey = !mod && !e.altKey && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter');
+    if (isPasteOrCut || isTypingKey) warnPreviewReadOnly();
+  }, true);
+  document.addEventListener('paste', (e) => {
+    if (isInPreviewArea(e.target)) warnPreviewReadOnly();
+  }, true);
+
   document.addEventListener('contextmenu', (e) => {
     if (e.target.closest('.wysiwyg')) {
       e.preventDefault();

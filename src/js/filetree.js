@@ -369,7 +369,7 @@ export class FileTree {
       const row = this._rowOf(p);
       /* 重放是「把已经开着的目录一次性摆出来」，不走动画：整棵树刷新时
          几十个目录一起从 0 长出来既慢又乱，而且这里 await 完马上要接着找下一层行 */
-      if (row) await this._openRow(row, p, { instant: true });
+      if (row) await this._openRow(row, p, { instant: true, replaying: true });
       else { this.expanded.delete(p); this._notifyExpanded(); }
     }
   }
@@ -407,7 +407,7 @@ export class FileTree {
     row.className = 'ft-root' + (isOpen ? ' open' : '');
     row.dataset.path = root;
     row.title = root;
-    row.innerHTML = icon(isOpen ? 'folder-open' : 'folders', 'ft-ico') + '<span class="ft-name"></span>';
+    row.innerHTML = icon('folders', 'ft-ico') + '<span class="ft-name"></span>';
     row.querySelector('.ft-name').textContent = baseName(root) || root;
     row.onclick = () => this._toggle(row, { path: root, is_dir: true, name: baseName(root) });
     row.oncontextmenu = (ev) => {
@@ -476,9 +476,8 @@ export class FileTree {
       row.dataset.path = e.path;
       row.title = e.path;
       row.style.paddingLeft = `${6 + depth * 12}px`;
-      const isOpen = e.is_dir && this.expanded.has(e.path);
       row.innerHTML =
-        icon(e.is_dir ? (isOpen ? 'folder-open' : 'folder') : 'file-text', 'ft-ico') +
+        icon(e.is_dir ? 'folder' : 'file-text', 'ft-ico') +
         '<span class="ft-name"></span>';
       row.querySelector('.ft-name').textContent = e.name;
       if (e.is_dir) row.onclick = () => this._toggle(row, e);
@@ -531,10 +530,9 @@ export class FileTree {
   }
 
   _syncDirIcon(row, open) {
+    if (row.classList.contains('ft-root')) return;
     const use = row.querySelector('.ft-ico use');
-    if (!use) return;
-    const closedId = row.classList.contains('ft-root') ? '#i-folders' : '#i-folder';
-    use.setAttribute('href', open ? '#i-folder-open' : closedId);
+    if (use) use.setAttribute('href', open ? '#i-folder-open' : '#i-folder');
   }
 
   /** 展开一行；幂等 —— 已经挂过子容器就直接跳过（render 重放时会重复调） */
@@ -568,6 +566,7 @@ export class FileTree {
     /* 读盘的这段时间里树可能被整棵重画、或者用户又点了一下把它收了 */
     if (!row.isConnected || !this.expanded.has(path)) return;
     row.after(kids);
+    if (!opts.replaying) await this._replayExpanded(path, this.token);
     if (opts.instant) return;
     this._slideKids(kids, true);
   }

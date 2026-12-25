@@ -946,6 +946,7 @@ body[data-theme="dark"] .side-tab.active {
 }
 .ft-root .ft-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ft-root .ft-ico { color: var(--fg-soft); }
+.ft-root.open .ft-ico { color: var(--accent); }
 .ft-root.open .ft-caret { transform: rotate(90deg); }
 
 /* 子容器：高度由 JS 从 0 ↔ 内容自然高度过渡，overflow:hidden 裁掉动画中途超出的部分。
