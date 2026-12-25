@@ -429,9 +429,60 @@ function indentStepOf(doc) {
   return best || 4;
 }
 
-function buildIndentGuides(view, step) {
+const INDENT_CACHE_MAX_LINES = 50000;
+const INDENT_FALLBACK_BACK = 2000;
+
+function computeIndentCounts(doc, step, fromLine = 1, toLine = doc.lines) {
+  const len = toLine - fromLine + 1;
+  const counts = new Uint8Array(len);
+  const raw = new Int32Array(len);
+  const lastNonBlank = new Uint8Array(len);
+  const nextNonBlank = new Uint8Array(len);
+
+  for (let idx = 0; idx < len; idx++) {
+    const text = doc.line(fromLine + idx).text;
+    let j = 0;
+    while (j < text.length && (text.charCodeAt(j) === 32 || text.charCodeAt(j) === 9)) j++;
+    if (j === text.length) {
+      raw[idx] = -1;
+      counts[idx] = 255;
+      continue;
+    }
+    const w = j === 0 ? 0 : indentColumns(text.slice(0, j));
+    if (w === 0) {
+      const ch = text.charCodeAt(0);
+      const isCol0Comment = ch === 35 || (ch === 47 && (text.charCodeAt(1) === 47 || text.charCodeAt(1) === 42)) || ch === 42;
+      if (isCol0Comment) {
+        raw[idx] = -1;
+        counts[idx] = 255;
+        continue;
+      }
+    }
+    raw[idx] = w;
+    const lv = w === 0 ? 0 : Math.floor(w / step);
+    counts[idx] = lv > 254 ? 254 : lv;
+  }
+
+  let carry = 0;
+  for (let idx = 0; idx < len; idx++) {
+    if (counts[idx] !== 255) carry = counts[idx];
+    lastNonBlank[idx] = carry;
+  }
+  carry = 0;
+  for (let idx = len - 1; idx >= 0; idx--) {
+    if (counts[idx] !== 255) carry = counts[idx];
+    nextNonBlank[idx] = carry;
+  }
+  for (let idx = 0; idx < len; idx++) {
+    if (counts[idx] === 255) {
+      counts[idx] = Math.min(lastNonBlank[idx], nextNonBlank[idx]);
+    }
+  }
+  return counts;
+}
+
+function buildIndentGuides(view, step, cachedCounts) {
   const doc = view.state.doc;
-  const state = view.state;
   const seen = new Set();
   const marks = [];
   let minFirst = Infinity;
@@ -444,59 +495,21 @@ function buildIndentGuides(view, step) {
   }
   if (!maxLast) return Decoration.none;
 
-  /* 只收集覆盖到视口的可折叠块（向上最多回溯 300 行），非块区域的缩进不画线 */
-  const scanFrom = Math.max(1, minFirst - 300);
-  const blocks = [];
-  for (let n = scanFrom; n <= maxLast; n++) {
-    const ln = doc.line(n);
-    const f = foldable(state, ln.from, ln.to);
-    if (!f) continue;
-    let endNo = doc.lineAt(f.to).number;
-    if (endNo > n) {
-      const endTrim = doc.line(endNo).text.trimStart();
-      if (/^[}\])]/.test(endTrim)) endNo--;
-    }
-    if (endNo >= n + 1 && endNo >= minFirst) {
-      blocks.push([n + 1, endNo]);
-    }
+  let baseLine = 1;
+  let counts = cachedCounts;
+  if (!counts) {
+    baseLine = Math.max(1, minFirst - INDENT_FALLBACK_BACK);
+    const endLine = Math.min(doc.lines, maxLast + 200);
+    counts = computeIndentCounts(doc, step, baseLine, endLine);
   }
-  if (!blocks.length) return Decoration.none;
 
-  /* null = 这一行没有非空白内容；否则返回缩进层级（向下取整到整层） */
-  const levelOf = (lineNo) => {
-    const text = doc.line(lineNo).text;
-    let j = 0;
-    while (j < text.length && (text.charCodeAt(j) === 32 || text.charCodeAt(j) === 9)) j++;
-    if (j === text.length) return null;
-    return j === 0 ? 0 : Math.floor(indentColumns(text.slice(0, j)) / step);
-  };
   for (const { from, to } of view.visibleRanges) {
     const first = doc.lineAt(from).number;
     const last = doc.lineAt(to).number;
     for (let no = first; no <= last; no++) {
       if (seen.has(no)) continue;
       seen.add(no);
-      let depth = 0;
-      for (let b = 0; b < blocks.length; b++) {
-        if (no >= blocks[b][0] && no <= blocks[b][1]) depth++;
-      }
-      if (depth === 0) continue;
-      let level = levelOf(no);
-      if (level === null) {
-        /* 块内空行：看上下最近两行非空行，取较浅的一级 */
-        let up = 0;
-        for (let k = no - 1; k >= 1 && k >= no - INDENT_BLANK_SCAN; k--) {
-          const v = levelOf(k);
-          if (v !== null) { up = v; break; }
-        }
-        let down = 0;
-        for (let k = no + 1; k <= doc.lines && k <= no + INDENT_BLANK_SCAN; k++) {
-          const v = levelOf(k);
-          if (v !== null) { down = v; break; }
-        }
-        level = Math.min(up, down);
-      }
-      level = Math.min(depth, level);
+      const level = counts[no - baseLine] || 0;
       if (level > 0) {
         marks.push(Decoration.line({
           class: 'cm-ig',
@@ -510,16 +523,22 @@ function buildIndentGuides(view, step) {
 
 const indentGuidePlugin = ViewPlugin.fromClass(class {
   constructor(view) {
-    /* 缩进单位只在文档变化时重新采样；纯滚动直接用缓存，不重复扫前 1200 行 */
+    /* 缩进单位与全量行级计数只在文档变化时计算（<= 50000 行），纯滚动直接 O(视口) 查表 */
     this.step = indentStepOf(view.state.doc);
-    this.decorations = buildIndentGuides(view, this.step);
+    this.counts = view.state.doc.lines <= INDENT_CACHE_MAX_LINES
+      ? computeIndentCounts(view.state.doc, this.step)
+      : null;
+    this.decorations = buildIndentGuides(view, this.step, this.counts);
   }
   update(u) {
     if (u.docChanged) {
       this.step = indentStepOf(u.state.doc);
-      this.decorations = buildIndentGuides(u.view, this.step);
+      this.counts = u.state.doc.lines <= INDENT_CACHE_MAX_LINES
+        ? computeIndentCounts(u.state.doc, this.step)
+        : null;
+      this.decorations = buildIndentGuides(u.view, this.step, this.counts);
     } else if (u.viewportChanged) {
-      this.decorations = buildIndentGuides(u.view, this.step);
+      this.decorations = buildIndentGuides(u.view, this.step, this.counts);
     }
   }
 }, { decorations: (v) => v.decorations });

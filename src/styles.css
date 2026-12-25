@@ -895,7 +895,7 @@ body[data-theme="dark"] .side-tab.active {
 .ft-body {
   flex: 1; overflow-y: auto; overflow-x: hidden;
   scrollbar-gutter: stable;
-  padding: 2px 4px 14px 6px;
+  padding: 0 4px 14px 6px;
 }
 .ft-body::-webkit-scrollbar { width: 5px; height: 5px; }
 .ft-body::-webkit-scrollbar-track { background: transparent; }
@@ -939,12 +939,10 @@ body[data-theme="dark"] .side-tab.active {
 .ft-root:hover { background: var(--bg-hover); }
 .ft-root.open {
   position: sticky; top: 0; z-index: 2;
-  background: color-mix(in srgb, var(--bg-gap) 92%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--bg-gap);
 }
 .ft-root.open:hover {
-  background: color-mix(in srgb, var(--bg-hover) 92%, var(--bg-gap));
+  background: var(--bg-hover);
 }
 .ft-root .ft-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ft-root .ft-ico { color: var(--fg-soft); }
