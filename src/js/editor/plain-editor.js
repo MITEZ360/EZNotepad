@@ -17,11 +17,11 @@
 //     Tab 缩进 / 回车继承缩进     → CM6 的 defaultKeymap 自带
 // ============================================================
 import {
-  EditorState, EditorView, ViewPlugin, Compartment, StateEffect, StateField, Decoration,
+  EditorState, EditorSelection, EditorView, ViewPlugin, Compartment, StateEffect, StateField, Decoration,
   lineNumbers, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars,
   drawSelection, dropCursor, keymap,
   rectangularSelection, crosshairCursor,
-  history, defaultKeymap, historyKeymap, indentWithTab,
+  history, defaultKeymap, historyKeymap,
   indentMore, indentLess, undo as cmUndo, redo as cmRedo, selectAll as cmSelectAll,
   undoDepth, redoDepth,
   syntaxHighlighting, indentOnInput, indentUnit, bracketMatching, foldGutter, foldKeymap, foldable,
@@ -403,17 +403,37 @@ function indentColumns(ws) {
   return w;
 }
 
-function indentStepOf(doc) {
-  const text = doc.sliceString(0, Math.min(doc.length, INDENT_SAMPLE_CHARS));
+const TWO_SPACE_LANGS = new Set([
+  'json', 'jsonl', 'yaml', 'html', 'xml', 'vue',
+  'css', 'scss', 'less', 'js', 'jsx', 'ts', 'tsx', 'md',
+]);
+
+function defaultIndentForLang(langKey) {
+  return TWO_SPACE_LANGS.has(langKey) ? 2 : 4;
+}
+
+function indentSpecOf(docOrText, langKeyOrFallback) {
+  const fallback = typeof langKeyOrFallback === 'number'
+    ? langKeyOrFallback
+    : defaultIndentForLang(langKeyOrFallback);
+  const text = typeof docOrText === 'string'
+    ? docOrText.slice(0, INDENT_SAMPLE_CHARS)
+    : docOrText.sliceString(0, Math.min(docOrText.length, INDENT_SAMPLE_CHARS));
   const lines = text.split('\n');
   const freq = new Map();
   let prev = null;
   let n = 0;
+  let tabLines = 0;
+  let spaceLines = 0;
   for (const line of lines) {
     if (++n > INDENT_SAMPLE_LINES) break;
     let j = 0;
     while (j < line.length && (line.charCodeAt(j) === 32 || line.charCodeAt(j) === 9)) j++;
     if (j === line.length) continue;      // 空白行不参与统计
+    if (j > 0) {
+      if (line.charCodeAt(0) === 9) tabLines++;
+      else spaceLines++;
+    }
     const w = indentColumns(line.slice(0, j));
     if (prev !== null) {
       const d = Math.abs(w - prev);
@@ -426,7 +446,35 @@ function indentStepOf(doc) {
   for (const [d, count] of freq) {
     if (count > bestN || (count === bestN && d < best)) { best = d; bestN = count; }
   }
-  return best || 4;
+  const useTabs = tabLines > spaceLines && tabLines >= 2;
+  const step = useTabs ? 4 : (best || fallback);
+  const unit = useTabs ? '\t' : ' '.repeat(step);
+  return { step, unit, useTabs };
+}
+
+function indentStepOf(doc, langKey) {
+  return indentSpecOf(doc, langKey).step;
+}
+
+function smartTab(view) {
+  const { state } = view;
+  const sel = state.selection;
+  if (sel.ranges.some((r) => !r.empty)) return indentMore(view);
+  const doc = state.doc;
+  const allLeading = sel.ranges.every((r) => {
+    const ln = doc.lineAt(r.head);
+    const text = ln.text;
+    let j = 0;
+    while (j < text.length && (text.charCodeAt(j) === 32 || text.charCodeAt(j) === 9)) j++;
+    return (r.head - ln.from) <= j;
+  });
+  if (allLeading) return indentMore(view);
+  const unit = state.facet(indentUnit);
+  view.dispatch(state.changeByRange((r) => ({
+    changes: { from: r.head, insert: unit },
+    range: EditorSelection.cursor(r.head + unit.length),
+  })), { userEvent: 'input' });
+  return true;
 }
 
 const INDENT_CACHE_MAX_LINES = 50000;
@@ -524,15 +572,16 @@ function buildIndentGuides(view, step, cachedCounts) {
 const indentGuidePlugin = ViewPlugin.fromClass(class {
   constructor(view) {
     /* 缩进单位与全量行级计数只在文档变化时计算（<= 50000 行），纯滚动直接 O(视口) 查表 */
-    this.step = indentStepOf(view.state.doc);
+    this.step = indentStepOf(view.state.doc, view.state.facet(EditorState.tabSize));
     this.counts = view.state.doc.lines <= INDENT_CACHE_MAX_LINES
       ? computeIndentCounts(view.state.doc, this.step)
       : null;
     this.decorations = buildIndentGuides(view, this.step, this.counts);
   }
   update(u) {
-    if (u.docChanged) {
-      this.step = indentStepOf(u.state.doc);
+    const tabChanged = u.state.facet(EditorState.tabSize) !== u.startState.facet(EditorState.tabSize);
+    if (u.docChanged || tabChanged) {
+      this.step = indentStepOf(u.state.doc, u.state.facet(EditorState.tabSize));
       this.counts = u.state.doc.lines <= INDENT_CACHE_MAX_LINES
         ? computeIndentCounts(u.state.doc, this.step)
         : null;
@@ -576,10 +625,12 @@ export class PlainEditor {
     this.wrap = opts.wrap !== false;
     /* 缩进参考线按文件类型开关；另存为改扩展名时用 setLanguage 原地切换 */
     this.guideComp = new Compartment();
+    /* 缩进单位与 Tab 宽度按语言默认 + 文件已有缩进自动适配 */
+    this.indentComp = new Compartment();
 
     const state = EditorState.create({
       doc: opts.value || '',
-      extensions: this._exts(),
+      extensions: this._exts(opts.value || ''),
     });
 
     this.view = new EditorView({ state, parent: host });
@@ -592,7 +643,7 @@ export class PlainEditor {
 
   /* ---------------- 内部 ---------------- */
 
-  _exts() {
+  _exts(docText = '') {
     return [
       foldGutter({ markerDOM: foldMarkerDOM }), // 折叠箭头在最左，然后是行号，和 VS Code 同序
       lineNumbers(),
@@ -615,7 +666,7 @@ export class PlainEditor {
       rectangularSelection(),
       crosshairCursor(),
       indentOnInput(),
-      indentUnit.of('    '),            // 默认是 2 空格，这里跟原来 textarea 的 Tab 宽度保持一致
+      this.indentComp.of(this._indentExt(docText, this.langKey)),
       bracketMatching(),
       /* 打 ( 自动补 )：写代码和写 Markdown 链接都用得上。
          光标放在一对括号中间时，再打右括号是「跳过去」而不是插入一个 */
@@ -623,7 +674,13 @@ export class PlainEditor {
       /* 长行折着显示是记事本的默认行为；关掉之后长行横向滚（见 setWrap）。
          放在 Compartment 里而不是写死，切换时撤销历史和选区都不会丢 */
       this.wrapComp.of(this.wrap ? EditorView.lineWrapping : []),
-      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...foldKeymap, indentWithTab]),
+      keymap.of([
+        ...closeBracketsKeymap,
+        ...defaultKeymap,
+        ...historyKeymap,
+        ...foldKeymap,
+        { key: 'Tab', run: smartTab, shift: indentLess },
+      ]),
       cmTheme,
       syntaxHighlighting(cmHighlight),
       this.langComp.of(this._langExt(this.langKey)),
@@ -653,6 +710,11 @@ export class PlainEditor {
         if (u.docChanged || u.viewportChanged) this.sticky?.schedule();
       }),
     ];
+  }
+
+  _indentExt(docOrText, key) {
+    const { step, unit } = indentSpecOf(docOrText, key);
+    return [indentUnit.of(unit), EditorState.tabSize.of(step)];
   }
 
   _langExt(key) {
@@ -696,7 +758,7 @@ export class PlainEditor {
     const prevScroll = this.view.scrollDOM.scrollTop;
     this.silent = true;
     try {
-      this.view.setState(EditorState.create({ doc: text || '', extensions: this._exts() }));
+      this.view.setState(EditorState.create({ doc: text || '', extensions: this._exts(text || '') }));
       this.view.scrollDOM.scrollTop = prevScroll;
       /* 换文档后 scrollTop 被程序改动，重算悬浮条（祖先链偏移已全部失效） */
       this.sticky.schedule();
@@ -866,6 +928,7 @@ export class PlainEditor {
       effects: [
         this.langComp.reconfigure(this._langExt(key)),
         this.guideComp.reconfigure(wantsIndentGuides(key) ? [indentGuidePlugin] : []),
+        this.indentComp.reconfigure(this._indentExt(this.view.state.doc, key)),
       ],
     });
   }
