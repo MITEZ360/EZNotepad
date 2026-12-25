@@ -366,12 +366,12 @@ try {
     look.card.bg === 'rgba(0, 0, 0, 0)' && look.card.shadow === 'none'
       && look.cardHasKids && look.subInSameCard && look.cardH > look.rootH + 24,
     JSON.stringify({ card: look.card, cardH: look.cardH, rootH: look.rootH }));
-  ok('根行是吸顶项目头：folders 图标 / 13px / 650 / 28 高 / 展开时 sticky 吸顶',
-    look.root.ico === '#i-folders' && look.root.fs >= 13 && look.root.fw >= 600 && look.root.h >= 27
+  ok('根行是吸顶项目头：展开时 folder-open 图标 / 13px / 650 / 28 高 / sticky 吸顶',
+    look.root.ico === '#i-folder-open' && look.root.fs >= 13 && look.root.fw >= 600 && look.root.h >= 27
       && look.root.pos === 'sticky' && look.root.top === '0px',
     JSON.stringify(look.root));
-  ok('子文件夹行保持轻量：folder 图标 / 12px / 400 / 24 高 / 透明无描边',
-    look.sub.ico === '#i-folder' && look.sub.fs === 12 && look.sub.fw === 400 && look.sub.h === 24
+  ok('子文件夹行保持轻量：folder/folder-open 图标 / 12px / 400 / 24 高 / 透明无描边',
+    (look.sub.ico === '#i-folder-open' || look.sub.ico === '#i-folder') && look.sub.fs === 12 && look.sub.fw === 400 && look.sub.h === 24
       && look.sub.bg === 'rgba(0, 0, 0, 0)' && look.sub.shadow === 'none',
     JSON.stringify(look.sub));
   ok('多根之间留出间距（卡片不粘在一起）且根行缩进基准仍是 6px',

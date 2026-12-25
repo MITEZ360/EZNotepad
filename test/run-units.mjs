@@ -1278,8 +1278,8 @@ ok('语言表：新建类型够多', newDocTypes().length >= 24);
   const body = /^\.term-body\s*\{([^}]*)\}/m.exec(css);
   ok('终端头部不画分隔线（和终端那块之间留 4px 缝）',
     !!head && !/border-bottom/.test(strip(head[1])));
-  ok('终端自己是一块：凹底 + 圆角 + 半像素轮廓',
-    !!body && /background:\s*var\(--bg-well\)/.test(strip(body[1]))
+  ok('终端自己是一块：编辑器同色纸面 + 圆角 + 半像素轮廓',
+    !!body && /background:\s*var\(--bg-panel\)/.test(strip(body[1]))
       && /border-radius/.test(strip(body[1])) && /box-shadow/.test(strip(body[1])));
   /* ⚠️ 这个 xterm 用的是 VS Code 那套自绘滚动条（`.scrollbar > .slider`），
      ::-webkit-scrollbar 那组只是兜底。真正在屏幕上的是 6px 的滑块 */

@@ -58,10 +58,10 @@ function termTheme() {
   const cs = getComputedStyle(document.body);
   const v = (n, d) => (cs.getPropertyValue(n).trim() || d);
   return {
-    background: v('--bg-well', '#ffffff'),
+    background: v('--bg-panel', '#ffffff'),
     foreground: v('--fg', '#1c2024'),
     cursor: v('--accent', '#d13415'),
-    cursorAccent: v('--bg-well', '#ffffff'),
+    cursorAccent: v('--bg-panel', '#ffffff'),
     selectionBackground: v('--accent-soft', 'rgba(0,0,0,.12)'),
     black: v('--term-black', '#1c2024'),
     red: v('--term-red', '#ce2c31'),

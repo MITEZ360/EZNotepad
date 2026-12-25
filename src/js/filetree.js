@@ -403,10 +403,11 @@ export class FileTree {
   _rootRow(root) {
     const row = document.createElement('button');
     row.type = 'button';
-    row.className = 'ft-root' + (this.expanded.has(root) ? ' open' : '');
+    const isOpen = this.expanded.has(root);
+    row.className = 'ft-root' + (isOpen ? ' open' : '');
     row.dataset.path = root;
     row.title = root;
-    row.innerHTML = icon('chevron-right', 'ft-caret') + icon('folders', 'ft-ico') + '<span class="ft-name"></span>';
+    row.innerHTML = icon(isOpen ? 'folder-open' : 'folders', 'ft-ico') + '<span class="ft-name"></span>';
     row.querySelector('.ft-name').textContent = baseName(root) || root;
     row.onclick = () => this._toggle(row, { path: root, is_dir: true, name: baseName(root) });
     row.oncontextmenu = (ev) => {
@@ -475,9 +476,9 @@ export class FileTree {
       row.dataset.path = e.path;
       row.title = e.path;
       row.style.paddingLeft = `${6 + depth * 12}px`;
+      const isOpen = e.is_dir && this.expanded.has(e.path);
       row.innerHTML =
-        (e.is_dir ? icon('chevron-right', 'ft-caret') : '<span class="ft-caret"></span>') +
-        icon(e.is_dir ? 'folder' : 'file-text', 'ft-ico') +
+        icon(e.is_dir ? (isOpen ? 'folder-open' : 'folder') : 'file-text', 'ft-ico') +
         '<span class="ft-name"></span>';
       row.querySelector('.ft-name').textContent = e.name;
       if (e.is_dir) row.onclick = () => this._toggle(row, e);
@@ -529,6 +530,13 @@ export class FileTree {
     else await this._openRow(row, entry.path);
   }
 
+  _syncDirIcon(row, open) {
+    const use = row.querySelector('.ft-ico use');
+    if (!use) return;
+    const closedId = row.classList.contains('ft-root') ? '#i-folders' : '#i-folder';
+    use.setAttribute('href', open ? '#i-folder-open' : closedId);
+  }
+
   /** 展开一行；幂等 —— 已经挂过子容器就直接跳过（render 重放时会重复调） */
   async _openRow(row, path, opts = {}) {
     const next = row.nextElementSibling;
@@ -538,6 +546,7 @@ export class FileTree {
       this.expanded.add(path);
       this._notifyExpanded();
       row.classList.add('open');
+      this._syncDirIcon(row, true);
       if (next._closing) {
         delete next._closing;
         this._slideKids(next, true, null, !!opts.instant);
@@ -547,6 +556,7 @@ export class FileTree {
     this.expanded.add(path);
     this._notifyExpanded();
     row.classList.add('open');
+    this._syncDirIcon(row, true);
     const kids = document.createElement('div');
     kids.className = 'ft-kids';
     if (!opts.instant) {
@@ -566,6 +576,7 @@ export class FileTree {
     this.expanded.delete(path);
     this._notifyExpanded();
     row.classList.remove('open');
+    this._syncDirIcon(row, false);
     const kids = row.nextElementSibling;
     if (!kids || !kids.classList.contains('ft-kids')) return;
     if (kids._closing) return;

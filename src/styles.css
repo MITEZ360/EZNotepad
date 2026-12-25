@@ -1977,6 +1977,7 @@ body[data-zen="1"] .fused-bar:hover .win-ctrl { opacity: 1; }
 .term-tabs {
   display: flex; align-items: center; gap: 2px;
   flex: 0 1 auto; min-width: 0;
+  padding: 1px 0;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
 }
 .term-tabs::-webkit-scrollbar { height: 0; }
@@ -2002,12 +2003,12 @@ body[data-zen="1"] .fused-bar:hover .win-ctrl { opacity: 1; }
 .term-tab:hover { background: var(--bg-hover); color: var(--fg); }
 .term-tab.on {
   background: var(--bg-tab); color: var(--fg); font-weight: 600;
-  box-shadow: 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .term-tab.dead { opacity: .55; }
 /* 管理员会话要一眼认出来：强调色描一道，标题也是「（管理员）」 */
 .term-tab.admin { color: var(--accent); box-shadow: inset 0 0 0 var(--bw) var(--accent-solid); }
-.term-tab.admin.on { box-shadow: 0 0 0 1px var(--accent-solid); }
+.term-tab.admin.on { box-shadow: inset 0 0 0 1px var(--accent-solid); }
 .term-tab .ico { width: 13px; height: 13px; opacity: .8; }
 
 .term-tab .tt-x {
@@ -2030,9 +2031,9 @@ body[data-zen="1"] .fused-bar:hover .win-ctrl { opacity: 1; }
 
 .term-body {
   flex: 1; min-height: 0; position: relative;
-  /* 终端自己是一块：凹下去一档（--bg-well，也是 xterm 的 theme.background），
+  /* 终端自己是一块：与编辑器纸面同色（--bg-panel，也是 xterm 的 theme.background），
      圆角 + 一圈 0.5px 描边勾住 —— 和头部那条工具行靠 4px 缝分开，不画线 */
-  background: var(--bg-well);
+  background: var(--bg-panel);
   border-radius: var(--r-2);
   overflow: hidden;
   box-shadow: inset 0 0 0 var(--bw) var(--line);
