@@ -190,3 +190,4 @@ export const saveHistory = (path, content, auto = false) =>
 export const listHistory = (path) => invoke('list_history', { path });
 export const readHistory = (path) => invoke('read_history', { path });
 export const clearHistory = (path) => invoke('clear_history', { path });
+export const copyEntry = (src, destDir) => invoke('copy_entry', { src, destDir });

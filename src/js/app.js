@@ -4435,13 +4435,56 @@ function setupDrop() {
     for (const f of imgs) await insertImageFromFile(f);
   });
 
+  const dropPoint = (pos) => {
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) return null;
+    const dpr = window.devicePixelRatio || 1;
+    return { x: pos.x / dpr, y: pos.y / dpr };
+  };
+  let treeDropDir = null;
+  const updateTreeDropHover = (pos) => {
+    const pt = dropPoint(pos);
+    const hit = pt ? tree.folderAtPoint(pt.x, pt.y) : null;
+    treeDropDir = hit ? hit.path : null;
+    tree.setExternalDropTarget(hit ? hit.row : null);
+    return !!hit;
+  };
+  async function copyExternalToFolder(paths, destDir) {
+    const list = (paths || []).filter(Boolean);
+    if (!list.length || !destDir) return;
+    let copied = 0;
+    let firstErr = null;
+    for (const src of list) {
+      try {
+        await be.copyEntry(src, destDir);
+        copied++;
+      } catch (e) {
+        if (!firstErr) firstErr = e;
+      }
+    }
+    if (copied) {
+      await tree.refreshAndRevealDir(destDir);
+      toast(tt('已复制 {n} 项到「{dir}」', { n: copied, dir: be.baseName(destDir) || destDir }));
+    } else if (firstErr) {
+      dialog({ title: tt('复制失败'), body: errText(firstErr) });
+    }
+  }
+
   import('../vendor/api/webview.js').then(({ getCurrentWebview }) => {
     getCurrentWebview().onDragDropEvent((ev) => {
       const p = ev.payload || {};
-      if (p.type === 'enter') { showDropHint(p.paths); return; }
-      if (p.type === 'over') return;
+      if (p.type === 'enter' || p.type === 'over') {
+        if (updateTreeDropHover(p.position)) { hideDropHint(); return; }
+        if (p.type === 'enter') showDropHint(p.paths);
+        return;
+      }
+      const hitDir = p.type === 'drop' ? (updateTreeDropHover(p.position), treeDropDir) : null;
+      treeDropDir = null;
+      tree.setExternalDropTarget(null);
       hideDropHint();                       // leave 和 drop 都要收掉提示
-      if (p.type === 'drop') dropPaths(p.paths);
+      if (p.type === 'drop') {
+        if (hitDir) copyExternalToFolder(p.paths, hitDir);
+        else dropPaths(p.paths);
+      }
     });
   }).catch(() => {});
 }
@@ -5473,17 +5516,32 @@ const SLASH_ALIAS = {
   image: 'image img pic',
 };
 
-function renderSlashBar(box) {
+function renderSlashBar(box, onFilter) {
   const bar = document.createElement('div');
   bar.className = 'bm-slash-bar';
   const ico = document.createElement('span');
   ico.className = 'bm-slash-ico';
   ico.textContent = '/';
-  const q = document.createElement('span');
-  q.className = 'bm-slash-q' + (slashQuery ? '' : ' empty');
-  q.textContent = slashQuery || tt('输入英文或中文筛选…');
-  bar.append(ico, q);
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.className = 'bm-slash-input';
+  inp.placeholder = tt('输入英文或中文筛选…');
+  inp.value = slashQuery;
+  inp.addEventListener('input', () => {
+    slashQuery = inp.value;
+    onFilter();
+  });
+  inp.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if ((e.key === 'Backspace' || e.key === '/') && !inp.value) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeBlockMenu();
+    }
+  });
+  bar.append(ico, inp);
   box.appendChild(bar);
+  return inp;
 }
 
 function openBlockMenu(mode, fromSlash = false, keepQuery = false) {
@@ -5504,16 +5562,19 @@ function openBlockMenu(mode, fromSlash = false, keepQuery = false) {
   box.scrollTop = 0;
   box.classList.remove('hidden');
 
+  const listBox = document.createElement('div');
+  listBox.className = 'bm-list';
+
   const head = (t) => {
     const d = document.createElement('div');
     d.className = 'bm-head';
     d.textContent = t;
-    box.appendChild(d);
+    listBox.appendChild(d);
   };
   const sep = () => {
     const d = document.createElement('div');
     d.className = 'bm-sep';
-    box.appendChild(d);
+    listBox.appendChild(d);
   };
   const item = (it, checked, navigable = true) => {
     const b = document.createElement('button');
@@ -5533,57 +5594,65 @@ function openBlockMenu(mode, fromSlash = false, keepQuery = false) {
       b.addEventListener('mouseenter', () => bmHover(-1));
     }
     b.onclick = () => bmRun(it.id);
-    box.appendChild(b);
+    listBox.appendChild(b);
   };
 
-  if (fromSlash) renderSlashBar(box);
-
-  const cur = mode === 'convert' ? kindOfBlock(handleBlock) : '';
-  const q = fromSlash ? slashQuery.trim().toLowerCase() : '';
-  if (q) {
-    const all = [...blockKinds(), ...blockInserts()];
-    const hits = all.filter((it) => {
-      const hay = `${it.label} ${it.id} ${it.key || ''} ${SLASH_ALIAS[it.id] || ''}`.toLowerCase();
-      return hay.includes(q);
-    });
-    if (hits.length) {
-      hits.forEach((it) => item(it, false));
-      bmHover(0);
+  const renderItems = () => {
+    listBox.innerHTML = '';
+    bmRows = [];
+    bmHot = -1;
+    const cur = mode === 'convert' ? kindOfBlock(handleBlock) : '';
+    const q = fromSlash ? slashQuery.trim().toLowerCase() : '';
+    if (q) {
+      const all = [...blockKinds(), ...blockInserts()];
+      const hits = all.filter((it) => {
+        const hay = `${it.label} ${it.id} ${it.key || ''} ${SLASH_ALIAS[it.id] || ''}`.toLowerCase();
+        return hay.includes(q);
+      });
+      if (hits.length) {
+        hits.forEach((it) => item(it, false));
+        bmHover(0);
+      } else {
+        const empty = document.createElement('div');
+        empty.className = 'bm-empty';
+        empty.textContent = tt('无匹配项');
+        listBox.appendChild(empty);
+      }
+    } else if (handleBlock.dataset.type === 'hr' && mode !== 'insert') {
+      head(tt('分割线'));
+      item({ id: 'deleteBlock', label: tt('删除这一块'), icon: 'trash-2', danger: true }, false, false);
     } else {
-      const empty = document.createElement('div');
-      empty.className = 'bm-empty';
-      empty.textContent = tt('无匹配项');
-      box.appendChild(empty);
-    }
-  } else if (handleBlock.dataset.type === 'hr' && mode !== 'insert') {
-    head(tt('分割线'));
-    item({ id: 'deleteBlock', label: tt('删除这一块'), icon: 'trash-2', danger: true }, false, false);
-  } else {
-    if (mode === 'insert') {
-      const all = [...blockInserts(), ...blockKinds()];
-      const rec = bmRecent().map((id) => all.find((x) => x.id === id)).filter(Boolean);
-      if (rec.length) {
-        head(tt('最近使用'));
-        rec.forEach((it) => item({ ...it, key: '' }, false));
+      if (mode === 'insert') {
+        const all = [...blockInserts(), ...blockKinds()];
+        const rec = bmRecent().map((id) => all.find((x) => x.id === id)).filter(Boolean);
+        if (rec.length) {
+          head(tt('最近使用'));
+          rec.forEach((it) => item({ ...it, key: '' }, false));
+          sep();
+        }
+      }
+      head(mode === 'insert' ? tt('在下方插入') : tt('转换这一块'));
+      let prevGroup = '';
+      blockKinds().forEach((it) => {
+        if (prevGroup && it.group && it.group !== prevGroup) sep();
+        if (it.group) prevGroup = it.group;
+        item(it, it.id === cur);
+      });
+      if (mode === 'insert') {
         sep();
+        head(tt('插入'));
+        blockInserts().forEach((it) => item(it, false));
+      } else {
+        sep();
+        item({ id: 'deleteBlock', label: tt('删除这一块'), icon: 'trash-2', danger: true }, false, false);
       }
     }
-    head(mode === 'insert' ? tt('在下方插入') : tt('转换这一块'));
-    let prevGroup = '';
-    blockKinds().forEach((it) => {
-      if (prevGroup && it.group && it.group !== prevGroup) sep();
-      if (it.group) prevGroup = it.group;
-      item(it, it.id === cur);
-    });
-    if (mode === 'insert') {
-      sep();
-      head(tt('插入'));
-      blockInserts().forEach((it) => item(it, false));
-    } else {
-      sep();
-      item({ id: 'deleteBlock', label: tt('删除这一块'), icon: 'trash-2', danger: true }, false, false);
-    }
-  }
+  };
+
+  let slashInp = null;
+  if (fromSlash) slashInp = renderSlashBar(box, renderItems);
+  box.appendChild(listBox);
+  renderItems();
 
   const hr = el.wHandle.getBoundingClientRect();
   const mw = box.offsetWidth || 220;
@@ -5596,6 +5665,7 @@ function openBlockMenu(mode, fromSlash = false, keepQuery = false) {
   box.style.top = Math.round(top) + 'px';
   el.whAdd.classList.toggle('open', mode === 'insert');
   el.whMenu.classList.toggle('open', mode === 'convert');
+  if (slashInp) slashInp.focus({ preventScroll: true });
 }
 
 /** 文本元素里的字符偏移 → DOM 位置。口径与 wysiwyg 的 offsetIn 一致
@@ -5664,7 +5734,7 @@ function restoreSlash() {
   if (!block || !block.isConnected) return;
   const t = block.querySelector('.w-text');
   if (!t) return;
-  const stick = caretOffsetInBlock(block) === s.off;
+  const stick = caretOffsetInBlock(block) === s.off || document.activeElement?.classList?.contains('bm-slash-input');
   const p = textPosAt(t, s.off);
   const r = document.createRange();
   try { r.setStart(p.node, p.off); } catch { return; }
@@ -5672,6 +5742,7 @@ function restoreSlash() {
   const ch = document.createTextNode('/' + q);
   r.insertNode(ch);
   if (stick) {
+    wys.root.focus({ preventScroll: true });
     const sel = window.getSelection();
     const r2 = document.createRange();
     r2.setStartAfter(ch);
@@ -6022,7 +6093,7 @@ function setupBlockHandle() {
      候选词」会变成「按 1 选了标题」。组字中的 keydown 本来就是 229/isComposing，
      到不了上面的分支，这条只是把「菜单悬在半空不动」这个歧义彻底收掉。 */
   document.addEventListener('compositionstart', () => {
-    if (blockMenuOpen()) closeBlockMenu();
+    if (blockMenuOpen() && !bmFromSlash) closeBlockMenu();
   }, true);
 
   /* 鼠标从正文移向按钮要穿过左侧留白（那段不属于任何块，会 scheduleHandleHide）。
@@ -6091,23 +6162,8 @@ function setupBlockHandle() {
       else closeBlockMenu();
       return;
     }
+    if (e.target && e.target.classList && e.target.classList.contains('bm-slash-input')) return;
     if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (bmFromSlash && k === 'Backspace') {
-        e.preventDefault(); e.stopPropagation();
-        if (slashQuery.length) {
-          slashQuery = slashQuery.slice(0, -1);
-          openBlockMenu('insert', true, true);
-        } else {
-          closeBlockMenu();
-        }
-        return;
-      }
-      if (bmFromSlash && k.length === 1 && /[a-zA-Z0-9_-]/.test(k)) {
-        e.preventDefault(); e.stopPropagation();
-        slashQuery += k;
-        openBlockMenu('insert', true, true);
-        return;
-      }
       if (k.length === 1) {
         const lk = k.toLowerCase();
         const hit = bmRows.find((b) => b.dataset.key === k)

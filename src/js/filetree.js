@@ -1079,6 +1079,35 @@ export class FileTree {
     return null;
   }
 
+  /** 外部拖放悬停 / 落下时的目标文件夹：命中目录行/根行直接取它，命中子项则取所属父目录 */
+  folderAtPoint(x, y) {
+    if (!this.body || this.body.closest('[hidden]')) return null;
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || !this.body.contains(hit)) return null;
+    const dirRow = hit.closest('.ft-row.dir, .ft-root');
+    if (dirRow && dirRow.dataset.path) return { path: dirRow.dataset.path, row: dirRow };
+    const kids = hit.closest('.ft-kids');
+    const owner = kids && kids.previousElementSibling;
+    if (owner && owner.dataset && owner.dataset.path) return { path: owner.dataset.path, row: owner };
+    return null;
+  }
+
+  setExternalDropTarget(row) {
+    for (const el of this.body.querySelectorAll('.drop-target')) {
+      if (el !== row) el.classList.remove('drop-target');
+    }
+    if (row) row.classList.add('drop-target');
+  }
+
+  async refreshAndRevealDir(dir) {
+    if (!dir) return;
+    if (this.expanded.has(dir)) {
+      await this._reloadDir(dir);
+    } else {
+      await this._expandRow(dir);
+    }
+  }
+
   /**
    * 一个路径在自己那棵树里的层数：根 = 0，根下第一层 = 1，依此类推。
    *

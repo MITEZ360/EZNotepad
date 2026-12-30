@@ -19,6 +19,7 @@ import { codeText, refreshCode } from './codehilite.js';
 import { updateSelMatch, clearSelMatch } from './selmatch.js';
 import { updateBracketMatch, clearBracketMatch } from './bracket.js';
 import { writeClipboard } from './clipboard.js';
+import { LANGS } from './langs.js';
 
 const MAX_INDENT = 6;
 const ZWSP = '\u200b';
@@ -378,8 +379,12 @@ export function mkCode(text = '', lang = '') {
   const bar = document.createElement('div');
   bar.className = 'w-codebar';
   bar.contentEditable = 'false';
-  const name = document.createElement('span');
+  const name = document.createElement('button');
+  name.type = 'button';
   name.className = 'cc-lang';
+  name.contentEditable = 'false';
+  name.tabIndex = -1;
+  name.title = tt('选择语言');
   name.textContent = lang || 'code';
   const copy = document.createElement('button');
   copy.type = 'button';
@@ -1643,6 +1648,7 @@ export class WysiwygEditor {
       }
     });
     root.addEventListener('compositionend', () => { this.composing = false; this.onInput(); });
+    root.addEventListener('compositioncancel', () => { this.composing = false; });
     root.addEventListener('paste', (e) => this.handlePaste(e));
     /* 失焦只在真有未落账的编辑时才 flush。没编辑过也 flush 的话，序列化的
        规范化写法（* → - 之类）会经 onChange 写进 tab.content —— 用户一个字
@@ -3517,7 +3523,7 @@ export class WysiwygEditor {
     const text = t.textContent;
     if (!text) return false;
     const off = offsetIn(t);
-    const mark = text.slice(0, off);
+    const mark = text.slice(0, off).replace(/\u200b/g, '');
     if (!mark || mark.length > 16) return false;
 
     /** 光标之后的文字搬进新块，光标落在它前面 */
@@ -6599,7 +6605,7 @@ export class WysiwygEditor {
       return;
     }
     /* 复制按钮按下的那一下别把编辑区的光标/选区抢走 */
-    if (e.target && e.target.closest && e.target.closest('.cc-copy')) { e.preventDefault(); return; }
+    if (e.target && e.target.closest && e.target.closest('.cc-copy, .cc-lang')) { e.preventDefault(); return; }
     /* 分割线 contentEditable=false：浏览器在按下这一刻的默认动作会把焦点甩到
        body，随后所有 keydown 都到不了编辑区 —— 必须在 pointerdown 就
        preventDefault 保住焦点。但**不许顺手选中它**：整块浅橙底看着就是
@@ -6800,6 +6806,14 @@ export class WysiwygEditor {
     /* 代码块右上角的「复制」：整块代码直接进剪贴板，不需要先选中。
        必须待在选区判断之前 —— 用户常常是先选了一段、再想起来复制整块，
        而下面那句「有选区就直接返回」会把这个点击吞掉。 */
+    const langBtn = e.target && e.target.closest && e.target.closest('.cc-lang');
+    if (langBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const blk = langBtn.closest('.w-block');
+      if (blk) this.openCodeLangPicker(langBtn, blk);
+      return;
+    }
     const cc = e.target && e.target.closest && e.target.closest('.cc-copy');
     if (cc) {
       e.preventDefault();
@@ -6924,6 +6938,119 @@ export class WysiwygEditor {
 
   hideInsertLine() {
     if (this.insertLine) this.insertLine.style.display = 'none';
+  }
+
+  openCodeLangPicker(btn, blk) {
+    document.querySelectorAll('.w-lang-pop').forEach((n) => n.remove());
+    const pop = document.createElement('div');
+    pop.className = 'w-lang-pop';
+    pop.setAttribute('role', 'listbox');
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'w-lang-q';
+    input.placeholder = tt('搜索语言或输入名称…');
+
+    const list = document.createElement('div');
+    list.className = 'w-lang-list';
+    pop.append(input, list);
+    document.body.appendChild(pop);
+
+    const POPULAR = ['javascript', 'typescript', 'python', 'json', 'html', 'css', 'bash', 'sql', 'java', 'go', 'rust', 'cpp', 'c', 'csharp', 'yaml', 'xml', 'markdown', 'diff'];
+    const allEntries = [
+      { id: '', label: tt('纯文本'), exts: 'plain text txt' },
+      ...POPULAR.map((id) => {
+        const key = id === 'javascript' ? 'js' : id === 'typescript' ? 'ts' : id === 'python' ? 'py' : id === 'bash' ? 'sh' : id === 'markdown' ? 'md' : id === 'rust' ? 'rs' : id === 'csharp' ? 'cs' : id;
+        const def = LANGS[key] || {};
+        return { id, label: def.label || id, exts: (def.exts || []).join(' ') };
+      }),
+      ...Object.entries(LANGS)
+        .filter(([k]) => !POPULAR.includes(k) && !['js', 'ts', 'py', 'sh', 'md', 'rs', 'cs'].includes(k))
+        .map(([k, def]) => ({ id: k, label: def.label || k, exts: (def.exts || []).join(' ') })),
+    ];
+
+    const r = btn.getBoundingClientRect();
+    const popW = 210;
+    const left = Math.max(8, Math.min(window.innerWidth - popW - 8, r.left));
+    const top = (r.bottom + 260 > window.innerHeight - 8)
+      ? Math.max(8, r.top - 260 - 4)
+      : r.bottom + 4;
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+
+    let hot = 0;
+    let shown = [];
+    const curLang = (blk.dataset.lang || '').toLowerCase();
+
+    const close = (refocus = true) => {
+      document.removeEventListener('mousedown', onOut, true);
+      pop.remove();
+      if (refocus && blk.isConnected) {
+        const code = blk.querySelector('.w-code');
+        if (code) this.root.focus({ preventScroll: true });
+      }
+    };
+    const pick = (langId) => {
+      blk.dataset.lang = langId;
+      btn.textContent = langId || 'code';
+      refreshCode(blk);
+      close(true);
+      this.hCoalesce = false;
+      this.flush();
+    };
+    const render = () => {
+      const q = input.value.trim().toLowerCase();
+      shown = allEntries.filter((it) => !q
+        || it.id.toLowerCase().includes(q)
+        || it.label.toLowerCase().includes(q)
+        || it.exts.toLowerCase().includes(q));
+      if (q && !shown.some((it) => it.id.toLowerCase() === q)) {
+        shown.unshift({ id: q, label: q, custom: true });
+      }
+      if (hot >= shown.length) hot = Math.max(0, shown.length - 1);
+      list.innerHTML = '';
+      shown.forEach((it, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'w-lang-item' + (idx === hot ? ' hot' : '') + (it.id.toLowerCase() === curLang ? ' on' : '');
+        const lbl = document.createElement('span');
+        lbl.textContent = it.custom ? `${it.id}` : (it.id ? `${it.id}` : it.label);
+        const sub = document.createElement('small');
+        sub.textContent = it.custom ? tt('自定义') : (it.id && it.label.toLowerCase() !== it.id.toLowerCase() ? it.label : '');
+        b.append(lbl, sub);
+        b.onmouseenter = () => {
+          hot = idx;
+          list.querySelectorAll('.w-lang-item').forEach((n, j) => n.classList.toggle('hot', j === hot));
+        };
+        b.onmousedown = (ev) => { ev.preventDefault(); pick(it.id); };
+        list.appendChild(b);
+      });
+    };
+
+    const onOut = (ev) => {
+      if (pop.contains(ev.target) || ev.target === btn) return;
+      close(false);
+    };
+    document.addEventListener('mousedown', onOut, true);
+    input.addEventListener('input', () => { hot = 0; render(); });
+    input.addEventListener('keydown', (ev) => {
+      if (ev.isComposing || ev.keyCode === 229) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); close(true); }
+      else if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        if (shown.length) { hot = (hot + 1) % shown.length; render(); list.children[hot]?.scrollIntoView({ block: 'nearest' }); }
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        if (shown.length) { hot = (hot - 1 + shown.length) % shown.length; render(); list.children[hot]?.scrollIntoView({ block: 'nearest' }); }
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        if (shown[hot]) pick(shown[hot].id);
+        else if (input.value.trim()) pick(input.value.trim());
+      }
+    });
+
+    render();
+    input.focus();
   }
 }
 

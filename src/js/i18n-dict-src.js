@@ -898,4 +898,8 @@ export const SRC = {
   '文字格式': ["Text formatting", "文字の書式", "글자 서식", "Mise en forme du texte", "Textformatierung", "Formato de texto", "Formatação de texto"],
   '输入英文或中文筛选…': ["Type to filter…", "入力して絞り込み…", "입력하여 필터…", "Tapez pour filtrer…", "Zum Filtern tippen…", "Escribe para filtrar…", "Digite para filtrar…"],
   '无匹配项': ["No matches", "一致なし", "일치하는 항목 없음", "Aucun résultat", "Keine Treffer", "Sin coincidencias", "Sem correspondências"],
+  '已复制 {n} 项到「{dir}」': ["Copied {n} item(s) to \"{dir}\"", "「{dir}」に {n} 件コピーしました", "\"{dir}\"에 {n}개 항목을 복사했습니다", "{n} élément(s) copié(s) dans « {dir} »", "{n} Element(e) nach „{dir}“ kopiert", "Se copiaron {n} elemento(s) a «{dir}»", "{n} item(ns) copiado(s) para \"{dir}\""],
+  '选择语言': ["Select language", "言語を選択", "언어 선택", "Choisir la langue", "Sprache wählen", "Elegir idioma", "Selecionar idioma"],
+  '搜索语言或输入名称…': ["Search or type language…", "言語を検索または入力…", "언어 검색 또는 입력…", "Rechercher ou saisir…", "Sprache suchen oder eingeben…", "Buscar o escribir idioma…", "Pesquisar ou digitar idioma…"],
+  '自定义': ["Custom", "カスタム", "사용자 지정", "Personnalisé", "Benutzerdefiniert", "Personalizado", "Personalizado"],
 };

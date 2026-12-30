@@ -772,6 +772,74 @@ fn copy_image_to_assets(src_path: String, doc_path: String) -> Result<String, Ap
     Ok(format!("assets/{file}"))
 }
 
+fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), AppError> {
+    fs::create_dir_all(dst).map_err(|e| AppError::detail("io.mkdir", e))?;
+    let entries = fs::read_dir(src).map_err(|e| AppError::detail("io.read", e))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| AppError::detail("io.read", e))?;
+        let p = entry.path();
+        let target = dst.join(entry.file_name());
+        if p.is_dir() {
+            copy_dir_all(&p, &target)?;
+        } else {
+            fs::copy(&p, &target).map_err(|e| AppError::detail("io.copy", e))?;
+        }
+    }
+    Ok(())
+}
+
+/// 复制外部文件或文件夹到指定目录（不移动源文件，重名时自动加序号后缀）。
+#[tauri::command]
+fn copy_entry(src: String, dest_dir: String) -> Result<String, AppError> {
+    let s = Path::new(&src);
+    let d = Path::new(&dest_dir);
+    if !s.exists() {
+        return Err(AppError::new("entry.missing"));
+    }
+    if !d.is_dir() {
+        return Err(AppError::new("dir.missing"));
+    }
+    let name = s
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| AppError::new("name.empty"))?;
+
+    if s.is_dir() {
+        if let (Ok(cs), Ok(cd)) = (fs::canonicalize(s), fs::canonicalize(d)) {
+            if cd == cs || cd.starts_with(&cs) {
+                return Err(AppError::new("move.into_self"));
+            }
+        }
+    }
+
+    let (stem, ext) = if s.is_dir() {
+        (name.to_string(), String::new())
+    } else {
+        match name.rsplit_once('.') {
+            Some((st, ex)) => (st.to_string(), format!(".{ex}")),
+            None => (name.to_string(), String::new()),
+        }
+    };
+
+    let mut target = d.join(name);
+    let mut i = 1;
+    while target.exists() {
+        target = d.join(format!("{stem} ({i}){ext}"));
+        i += 1;
+        if i > 999 {
+            return Err(AppError::new("image.too_many"));
+        }
+    }
+
+    if s.is_dir() {
+        copy_dir_all(s, &target)?;
+    } else {
+        fs::copy(s, &target).map_err(|e| AppError::detail("io.copy", e))?;
+    }
+    Ok(target.to_string_lossy().to_string())
+}
+
 /// 文件的修改时间（毫秒）。用来发现「磁盘上的文件被别人改过了」：
 /// 打开/保存时记下，窗口重新获得焦点时再读一次，不一致就提示。
 /// 文件不存在返回 None（不是错误——用户可能刚把它删了）。
@@ -2054,6 +2122,7 @@ pub fn run() {
             create_entry,
             rename_entry,
             move_entry,
+            copy_entry,
             delete_entry,
             initial_files,
             initial_folders,

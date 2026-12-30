@@ -64,10 +64,10 @@ body[data-theme="light"] {
      旧板 1-4 步都带蓝紫味（#fcfcfd / #e8e8ec），纸面不是纯白、缝隙发闷，
      整体看着「偏灰不干净」。新版把低步拉成无色偏的中性灰，纸面给足纯白，
      缝隙与坑底各拉开一档，高层级仍靠亮度而不是描边去撑。 */
-  --gray-1: #ffffff;  --gray-2: #f7f8fa;  --gray-3: #f1f3f6;
-  --gray-4: #eaedf1;  --gray-5: #dfe3e8;  --gray-6: #d2d7de;
-  --gray-7: #c1c7d0;  --gray-8: #a3abb6;  --gray-9: #7c8490;
-  --gray-10: #6e7681; --gray-11: #4b525c; --gray-12: #11161d;
+  --gray-1: #ffffff;  --gray-2: #f4f6f8;  --gray-3: #e9edf2;
+  --gray-4: #dfe4ec;  --gray-5: #cfd6e0;  --gray-6: #bac3cf;
+  --gray-7: #a5b0be;  --gray-8: #8b95a5;  --gray-9: #6e7785;
+  --gray-10: #5c6573; --gray-11: #3b434e; --gray-12: #0f1419;
 
   /* tomato 1-12：强调色 */
   --tm-1: #fffcfc; --tm-2: #fff8f7; --tm-3: #feebe7; --tm-4: #ffdcd3;
@@ -158,7 +158,7 @@ body[data-theme="light"] {
   --bg-tab: var(--gray-1);
 
   /* 岛的轮廓：极细微轮廓 + 一层极浅的环境影，轻盈区隔岛屿 */
-  --island-ring: 0 0 0 .5px rgba(15, 23, 42, .06), 0 1px 3px rgba(15, 23, 42, .03);
+  --island-ring: 0 0 0 1px rgba(15, 23, 42, .08), 0 2px 6px rgba(15, 23, 42, .05);
 
   /* --- 文档内的高亮 --- */
   /* 选区属于「当前选中」这一状态，跟大纲选中项用同一层浅橙底（--accent-soft）。
@@ -237,10 +237,10 @@ body[data-theme="dark"] {
   /* slate 1-12：同样去掉旧板的蓝紫灰味。深色「不干净」主要是纸面/缝/灰面
      三层挤在一起（#111113 / #18191b / #212225，只差 7 级灰），远看像一层灰雾。
      新版纸面压到近黑、缝隙居中、灰面提亮，三层各差 7-10 级，岛的轮廓自己就出来了。 */
-  --gray-1: #13151a;  --gray-2: #181b21;  --gray-3: #20242c;
-  --gray-4: #282d37;  --gray-5: #313743;  --gray-6: #3b4250;
-  --gray-7: #485060;  --gray-8: #5e6778;  --gray-9: #727c8f;
-  --gray-10: #8791a3; --gray-11: #c0c6d0; --gray-12: #f3f5f8;
+  --gray-1: #0e1015;  --gray-2: #151820;  --gray-3: #1d212b;
+  --gray-4: #262b38;  --gray-5: #323949;  --gray-6: #414a5e;
+  --gray-7: #505a70;  --gray-8: #646f85;  --gray-9: #78839a;
+  --gray-10: #8e98aa; --gray-11: #c5ccd8; --gray-12: #f5f7fa;
 
   /* tomato 1-12 */
   --tm-1: #181111; --tm-2: #1f1513; --tm-3: #391714; --tm-4: #4e1511;
@@ -310,7 +310,7 @@ body[data-theme="dark"] {
   --term-bright-cyan: var(--teal-11);
   --term-bright-white: var(--gray-12);
   --bg-tab: var(--gray-4);
-  --island-ring: 0 0 0 .5px rgba(255, 255, 255, .07), inset 0 1px 0 rgba(255, 255, 255, .03);
+  --island-ring: 0 0 0 1px rgba(255, 255, 255, .07), 0 4px 14px rgba(0, 0, 0, .35);
 
   /* 深色下选区用暗一档的番茄底：既不是系统高亮色（发白），也不是亮橙实底。
      与浅色共用「选中态」的语义，但色值按主题各给一份。 */
@@ -2865,8 +2865,13 @@ body[data-theme="dark"] .ctx-seg .ctx-pill.on:hover:not(:disabled) {
 .bm-slash-ico {
   font-family: var(--font-mono); font-weight: 700; color: var(--accent);
 }
-.bm-slash-q { color: var(--fg); font-weight: 500; }
-.bm-slash-q.empty { color: var(--fg-faint); font-weight: 400; }
+.bm-slash-input {
+  flex: 1; min-width: 0; border: none; outline: none;
+  background: transparent; color: var(--fg);
+  font-family: inherit; font-size: var(--fs-1); font-weight: 500;
+  padding: 0; line-height: 1.4;
+}
+.bm-slash-input::placeholder { color: var(--fg-faint); font-weight: 400; }
 .bm-empty {
   padding: 14px 10px; text-align: center;
   font-size: var(--fs-1); color: var(--fg-faint);
@@ -3156,7 +3161,43 @@ body[data-theme="dark"] .wysiwyg .w-text span[style*="--dk"] { color: var(--dk) 
   padding: 3px 8px 3px 14px; font-size: var(--fs-1); color: var(--fg-faint);
   letter-spacing: .06em; border-bottom: var(--bw) solid var(--line);
 }
-.wysiwyg .cc-lang { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wysiwyg .cc-lang {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 7px 2px 6px; margin-left: -6px;
+  border: none; border-radius: var(--r-1); background: transparent;
+  color: var(--fg-soft); font: inherit; font-weight: 500; letter-spacing: .04em;
+  cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: background-color 110ms var(--ease-out), color 110ms var(--ease-out);
+}
+.wysiwyg .cc-lang::after {
+  content: ""; width: 5px; height: 5px; flex: none;
+  border-right: 1.4px solid currentColor; border-bottom: 1.4px solid currentColor;
+  transform: rotate(45deg) translateY(-1px); opacity: .65;
+}
+.wysiwyg .cc-lang:hover { background: var(--bg-hover); color: var(--fg); }
+.w-lang-pop {
+  position: fixed; z-index: 420; width: 210px;
+  background: var(--bg-float); border-radius: 10px; padding: 6px;
+  box-shadow: var(--shadow-float);
+  animation: pop var(--dur) var(--ease-out);
+}
+.w-lang-q {
+  width: 100%; height: 28px; padding: 0 8px; margin-bottom: 4px;
+  border: var(--bw) solid var(--line); border-radius: 6px;
+  background: var(--bg-well); color: var(--fg); font-size: var(--fs-1);
+  outline: none;
+}
+.w-lang-q:focus { border-color: var(--accent-solid); }
+.w-lang-list { max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.w-lang-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 5px 8px; border: none; border-radius: 6px;
+  background: transparent; color: var(--fg); font-size: var(--fs-1);
+  text-align: left; cursor: pointer;
+}
+.w-lang-item small { color: var(--fg-faint); font-size: 11px; }
+.w-lang-item:hover, .w-lang-item.hot { background: var(--bg-hover); }
+.w-lang-item.on { color: var(--accent); font-weight: 600; }
 /* 复制按钮：默认不现身，鼠标落在代码块上才淡出来 —— 每块代码都挂一个常驻
    按钮，等于让工具栏长在正文里。点中后图标换成对勾，1.2s 自己退回 */
 .wysiwyg .cc-copy {
